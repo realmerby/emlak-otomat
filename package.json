@@ -1,0 +1,26 @@
+{
+  "name": "emlak-otomat",
+  "version": "1.0.0",
+  "description": "EmlakOtomat — Çoklu Kanal Otomatik Emlak İlan Yayın Motoru (101evler, Instagram, Facebook Sayfa & Gruplar)",
+  "type": "module",
+  "scripts": {
+    "dev:server": "node server/index.js",
+    "dev:client": "vite",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "test:smoke": "node scripts/smoke-test.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "lucide-react": "^0.487.0",
+    "multer": "^1.4.5-lts.1",
+    "playwright-core": "^1.52.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.4.1",
+    "vite": "^6.3.5"
+  }
+}
