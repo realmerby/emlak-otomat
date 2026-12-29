@@ -11,6 +11,7 @@ import {
   getSettings,
   updateSettings,
   mergeSyncedFacebookGroups,
+  getFacebookSafetyStats,
   getListings,
   getListingById,
   addListing,
@@ -133,6 +134,11 @@ export function createApp() {
     }
   });
 
+  // Facebook anti-ban safety stats (last 1h / 24h post counts)
+  app.get('/api/integrations/facebook/safety-stats', (_req, res) => {
+    res.json(getFacebookSafetyStats());
+  });
+
   // Listings
   app.get('/api/listings', (_req, res) => {
     res.json(getListings());
@@ -196,7 +202,9 @@ export function createApp() {
       autoSubmit = true,
       facebookGroupIds = null,
       varyFacebookText = true,
-      facebookGroupCaptions = null
+      facebookGroupCaptions = null,
+      facebookSafetyProfile = null,
+      facebookUniqueImageHash = null
     } = req.body || {};
     const job = startPublishJob({
       listing,
@@ -205,7 +213,9 @@ export function createApp() {
       autoSubmit,
       facebookGroupIds,
       varyFacebookText,
-      facebookGroupCaptions
+      facebookGroupCaptions,
+      facebookSafetyProfile,
+      facebookUniqueImageHash
     });
     return res.status(202).json(job);
   });

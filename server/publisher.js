@@ -11,6 +11,7 @@ import { publishToInstagram, publishToFacebookPage } from './connectors/metaGrap
 import { publishToFacebookGroups } from './connectors/facebookGroups.js';
 import { publishTo101EvlerBrowser } from './connectors/evler101.js';
 import { generateFacebookGroupCaption } from '../src/utils/captionGenerator.js';
+import { getSafetyProfile } from '../src/utils/facebookSafety.js';
 
 const listeners = new Map(); // jobId -> Set<res>
 
@@ -169,15 +170,25 @@ async function runSimulationChannel(channel, listing, settings, autoSubmit, log,
         : configuredGroups.filter((g) => g.enabled);
       const activeCount = targetGroups.length || Math.min(configuredGroups.length, 2) || 2;
       const varyText = jobOptions.varyFacebookText !== false;
-      log('info', `Simülasyon: Kalıcı Chrome oturumu başlatılıyor (${activeCount} hedef grup)...`);
+      const profile = getSafetyProfile(jobOptions.facebookSafetyProfile || settings.facebookSafetyProfile);
+      const hashEnabled =
+        typeof jobOptions.facebookUniqueImageHash === 'boolean'
+          ? jobOptions.facebookUniqueImageHash
+          : settings.facebookUniqueImageHash !== false;
+      log(
+        'info',
+        `Simülasyon: Kalıcı Chrome oturumu başlatılıyor (${activeCount} hedef grup • Profil: ${profile.label}${hashEnabled ? ' • Benzersiz Görsel Hash' : ''})...`
+      );
       await wait(450);
       const simCount = targetGroups.length > 0 ? targetGroups.length : Math.min(activeCount, 3);
       for (let i = 0; i < simCount; i++) {
         const gName = targetGroups[i]?.name || configuredGroups[i]?.name || `Örnek Emlak Grubu #${i + 1}`;
-        const variant = varyText ? generateFacebookGroupCaption(listing, settings, i) : { styleLabel: 'Standart Metin' };
+        const variant = varyText
+          ? generateFacebookGroupCaption(listing, settings, i, { groupSeed: targetGroups[i]?.id || gName })
+          : { styleLabel: 'Standart Metin' };
         log(
           'info',
-          `[${i + 1}/${simCount}] "${gName}" için "${variant.styleLabel}" metni ve ${imgCount} görsel hazırlandı.`
+          `[${i + 1}/${simCount}] "${gName}" için "${variant.styleLabel}" metni ve ${imgCount} benzersiz görsel hazırlandı.`
         );
         await wait(380);
         if (autoSubmit) {
@@ -319,7 +330,9 @@ export function startPublishJob({
   autoSubmit = true,
   facebookGroupIds = null,
   varyFacebookText = true,
-  facebookGroupCaptions = null
+  facebookGroupCaptions = null,
+  facebookSafetyProfile = null,
+  facebookUniqueImageHash = null
 }) {
   const settings = getSettings();
   const safeChannels = Array.isArray(channels) && channels.length > 0 ? channels : ['101evler_xml'];
@@ -337,7 +350,9 @@ export function startPublishJob({
     runJob(job, listing, settings, {
       facebookGroupIds,
       varyFacebookText,
-      facebookGroupCaptions
+      facebookGroupCaptions,
+      facebookSafetyProfile,
+      facebookUniqueImageHash
     }).catch(() => {});
   });
 

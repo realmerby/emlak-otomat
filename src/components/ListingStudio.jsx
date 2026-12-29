@@ -19,13 +19,15 @@ import {
   ChevronUp,
   Video,
   Check,
-  Search
+  Search,
+  ShieldCheck
 } from 'lucide-react';
 import {
   generateCaptions,
   generateFacebookGroupCaption,
   formatPrice
 } from '../utils/captionGenerator.js';
+import { FACEBOOK_SAFETY_PROFILES, getSafetyProfile } from '../utils/facebookSafety.js';
 import { createBrandedSocialCard } from '../utils/socialCardCanvas.js';
 import {
   MAIN_CATEGORIES,
@@ -154,6 +156,13 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
   const [syncingFbGroups, setSyncingFbGroups] = useState(false);
   const [openingFbLogin, setOpeningFbLogin] = useState(false);
   const [varyFacebookText, setVaryFacebookText] = useState(true);
+  const [facebookSafetyProfile, setFacebookSafetyProfile] = useState(
+    settings.facebookSafetyProfile || 'safe'
+  );
+  const [facebookUniqueImageHash, setFacebookUniqueImageHash] = useState(
+    settings.facebookUniqueImageHash !== false
+  );
+  const [fbSafetyStats, setFbSafetyStats] = useState(null);
   const [previewFbGroupId, setPreviewFbGroupId] = useState(null);
   const [customGroupCaptions, setCustomGroupCaptions] = useState({});
 
@@ -211,10 +220,33 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
     }
   }, [selectedFacebookGroups, previewFbGroupId]);
 
+  useEffect(() => {
+    if (settings.facebookSafetyProfile) {
+      setFacebookSafetyProfile(settings.facebookSafetyProfile);
+    }
+    if (typeof settings.facebookUniqueImageHash === 'boolean') {
+      setFacebookUniqueImageHash(settings.facebookUniqueImageHash);
+    }
+    fetch('/api/integrations/facebook/safety-stats')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setFbSafetyStats(data);
+      })
+      .catch(() => {});
+  }, [settings]);
+
+  const activeSafetyProfile = useMemo(
+    () => getSafetyProfile(facebookSafetyProfile),
+    [facebookSafetyProfile]
+  );
+  const maxDailyFbPosts = Number(settings.facebookMaxDailyPosts) || activeSafetyProfile.maxPerDay;
+  const remainingDailyFbPosts = Math.max(0, maxDailyFbPosts - (fbSafetyStats?.last24hCount || 0));
+
   const perGroupGeneratedCaptions = useMemo(() => {
     const map = {};
     selectedFacebookGroups.forEach((group, idx) => {
       const generated = generateFacebookGroupCaption(form, settings, idx, {
+        groupSeed: group.id || group.url || group.name,
         customBase: captionsDirty ? captions.facebook : '',
         varyCustom: varyFacebookText
       });
@@ -523,7 +555,9 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
           autoSubmit,
           facebookGroupIds: selectedFbGroupIds,
           varyFacebookText,
-          facebookGroupCaptions: resolvedGroupCaptions
+          facebookGroupCaptions: resolvedGroupCaptions,
+          facebookSafetyProfile,
+          facebookUniqueImageHash
         })
       });
       const job = await pubRes.json();
@@ -1427,23 +1461,78 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                         )}
                       </div>
 
-                      <label
-                        className="row-gap"
-                        style={{
-                          marginTop: 9,
-                          fontSize: 12,
-                          color: 'var(--text-muted)',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={varyFacebookText}
-                          onChange={(e) => setVaryFacebookText(e.target.checked)}
-                          style={{ accentColor: '#10b981' }}
-                        />
-                        Her grup için farklı metin varyasyonu üret (spam koruması, AI&apos;sız)
-                      </label>
+                      <div className="safety-panel">
+                        <div className="row-between" style={{ marginBottom: 6 }}>
+                          <span style={{ fontSize: 11.5, fontWeight: 700, color: '#6ee7b7', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                            <ShieldCheck size={13} /> Ban Koruma Profili
+                          </span>
+                          {fbSafetyStats && (
+                            <span className="safety-stats-text">
+                              24s: <strong>{fbSafetyStats.last24hCount}/{maxDailyFbPosts}</strong> • 1s: <strong>{fbSafetyStats.lastHourCount}/{activeSafetyProfile.maxPerHour}</strong>
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="safety-pills">
+                          {Object.values(FACEBOOK_SAFETY_PROFILES).map((prof) => (
+                            <button
+                              key={prof.id}
+                              type="button"
+                              className={`safety-pill ${facebookSafetyProfile === prof.id ? 'active' : ''}`}
+                              onClick={() => setFacebookSafetyProfile(prof.id)}
+                            >
+                              {prof.shortLabel}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
+                          {activeSafetyProfile.desc} • Acil Fren aktif
+                        </div>
+
+                        {mode === 'live' && selectedFbGroupIds.length > remainingDailyFbPosts && (
+                          <div className="alert alert-warn" style={{ marginTop: 8, padding: '7px 9px', fontSize: 11.5 }}>
+                            <div>
+                              Seçili grup sayısı ({selectedFbGroupIds.length}) kalan günlük güvenli kotanızı ({remainingDailyFbPosts}) aşıyor; limit dolduğunda sistem hesabınızı korumak için durur.
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="stack" style={{ gap: 6, marginTop: 9 }}>
+                        <label
+                          className="row-gap"
+                          style={{
+                            fontSize: 12,
+                            color: 'var(--text-muted)',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={varyFacebookText}
+                            onChange={(e) => setVaryFacebookText(e.target.checked)}
+                            style={{ accentColor: '#10b981' }}
+                          />
+                          Her grup için benzersiz metin varyasyonu üret (AI&apos;sız)
+                        </label>
+                        <label
+                          className="row-gap"
+                          style={{
+                            fontSize: 12,
+                            color: 'var(--text-muted)',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={facebookUniqueImageHash}
+                            onChange={(e) => setFacebookUniqueImageHash(e.target.checked)}
+                            style={{ accentColor: '#10b981' }}
+                          />
+                          Fotoğraflara benzersiz dosya hash&apos;i &amp; sıra uygula
+                        </label>
+                      </div>
                     </>
                   )}
                 </div>

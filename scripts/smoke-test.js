@@ -87,14 +87,21 @@ async function run() {
     assert.ok(contentType.includes('application/xml'), `Content-Type application/xml olmalı (gelen: ${contentType})`);
     console.log('✓ GET /api/feeds/101evler.xml OK');
 
-    // 5. Verify zero-AI Facebook group text variations are distinct
-    const v1 = generateFacebookGroupCaption(listing, updatedSettings, 0);
-    const v2 = generateFacebookGroupCaption(listing, updatedSettings, 1);
-    const v3 = generateFacebookGroupCaption(listing, updatedSettings, 2);
-    assert.ok(v1.text.length > 30 && v2.text.length > 30 && v3.text.length > 30, 'Varyasyon metinleri dolu olmalı');
-    assert.notEqual(v1.text, v2.text, 'Grup 1 ve Grup 2 metinleri farklı olmalı');
-    assert.notEqual(v2.text, v3.text, 'Grup 2 ve Grup 3 metinleri farklı olmalı');
-    console.log(`✓ Zero-AI Facebook metin varyasyonları OK (${v1.styleLabel} / ${v2.styleLabel} / ${v3.styleLabel})`);
+    // 5. Verify zero-AI combinatorial Facebook group text variations (10 distinct groups)
+    const variants = Array.from({ length: 10 }, (_, idx) =>
+      generateFacebookGroupCaption(listing, updatedSettings, idx, { groupSeed: `grp-smoke-${idx}` })
+    );
+    const uniqueTexts = new Set(variants.map((v) => v.text));
+    assert.equal(uniqueTexts.size, 10, '10 farklı grup için 10 benzersiz metin üretilmeli');
+    console.log(`✓ Zero-AI kombinasyonlu metin varyasyonları OK (10/10 benzersiz)`);
+
+    // 5b. Verify Facebook anti-ban safety stats endpoint
+    const safetyRes = await fetch(`${baseUrl}/api/integrations/facebook/safety-stats`);
+    assert.equal(safetyRes.status, 200, 'Safety stats 200 dönmeli');
+    const safetyStats = await safetyRes.json();
+    assert.equal(typeof safetyStats.last24hCount, 'number');
+    assert.equal(typeof safetyStats.maxDailyPosts, 'number');
+    console.log('✓ GET /api/integrations/facebook/safety-stats OK');
 
     // 6. Trigger publish job in simulation mode across all 5 channels
     const channels = ['101evler_xml', '101evler_browser', 'instagram', 'facebook_page', 'facebook_groups'];
@@ -105,7 +112,9 @@ async function run() {
         channels,
         mode: 'simulation',
         autoSubmit: true,
-        varyFacebookText: true
+        varyFacebookText: true,
+        facebookSafetyProfile: 'safe',
+        facebookUniqueImageHash: true
       })
     });
     assert.equal(pubRes.status, 202);

@@ -8,9 +8,11 @@ import {
   Copy,
   ExternalLink,
   ShieldAlert,
+  ShieldCheck,
   Link2,
   RefreshCw
 } from 'lucide-react';
+import { FACEBOOK_SAFETY_PROFILES } from '../utils/facebookSafety.js';
 
 export default function IntegrationsView({ settings, onSaved, notify }) {
   const [draft, setDraft] = useState(settings);
@@ -20,9 +22,16 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
   const [openingTarget, setOpeningTarget] = useState(null);
   const [syncingGroups, setSyncingGroups] = useState(false);
   const [syncStatus, setSyncStatus] = useState(null);
+  const [fbStats, setFbStats] = useState(null);
 
   useEffect(() => {
     setDraft(settings);
+    fetch('/api/integrations/facebook/safety-stats')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setFbStats(data);
+      })
+      .catch(() => {});
   }, [settings]);
 
   const xmlUrl = `${(draft.publicBaseUrl || window.location.origin).replace(/\/+$/, '')}/api/feeds/101evler.xml`;
@@ -367,16 +376,73 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
           </div>
         </div>
 
-        <div className="field" style={{ maxWidth: 260, marginBottom: 14 }}>
-          <label>Gruplar arası bekleme süresi (saniye)</label>
-          <input
-            type="number"
-            min="5"
-            max="300"
-            className="input mono"
-            value={draft.groupDelaySeconds ?? 15}
-            onChange={(e) => setDraft({ ...draft, groupDelaySeconds: Number(e.target.value) })}
-          />
+        <div className="form-grid" style={{ marginBottom: 14 }}>
+          <div className="field">
+            <label>Varsayılan Ban Koruma Profili</label>
+            <select
+              className="select"
+              value={draft.facebookSafetyProfile || 'safe'}
+              onChange={(e) => setDraft({ ...draft, facebookSafetyProfile: e.target.value })}
+            >
+              {Object.values(FACEBOOK_SAFETY_PROFILES).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label} ({p.minDelaySec}–{p.maxDelaySec} sn)
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label>Günlük Maksimum Grup Paylaşımı</label>
+            <input
+              type="number"
+              min="1"
+              max="100"
+              className="input mono"
+              value={draft.facebookMaxDailyPosts ?? 20}
+              onChange={(e) => setDraft({ ...draft, facebookMaxDailyPosts: Number(e.target.value) })}
+            />
+          </div>
+          <div className="field">
+            <label>Aynı İlan → Aynı Grup Tekrar Koruması (saat)</label>
+            <input
+              type="number"
+              min="0"
+              max="168"
+              className="input mono"
+              value={draft.facebookDuplicateCooldownHours ?? 24}
+              onChange={(e) =>
+                setDraft({ ...draft, facebookDuplicateCooldownHours: Number(e.target.value) })
+              }
+            />
+          </div>
+          <div className="field">
+            <label>Hızlı/Test Modu Temel Bekleme (saniye)</label>
+            <input
+              type="number"
+              min="5"
+              max="300"
+              className="input mono"
+              value={draft.groupDelaySeconds ?? 15}
+              onChange={(e) => setDraft({ ...draft, groupDelaySeconds: Number(e.target.value) })}
+            />
+          </div>
+        </div>
+
+        <div className="row-between" style={{ marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+          <label className="row-gap" style={{ fontSize: 12.5, color: 'var(--text-muted)', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={draft.facebookUniqueImageHash !== false}
+              onChange={(e) => setDraft({ ...draft, facebookUniqueImageHash: e.target.checked })}
+              style={{ accentColor: '#10b981' }}
+            />
+            Her grup için fotoğraflara benzersiz dosya hash&apos;i ve sıra uygula (kopya içerik koruması)
+          </label>
+          {fbStats && (
+            <span className="badge badge-success">
+              <ShieldCheck size={12} /> Son 24 saat: {fbStats.last24hCount}/{draft.facebookMaxDailyPosts ?? 20} • Son 1 saat: {fbStats.lastHourCount}
+            </span>
+          )}
         </div>
 
         <div className="stack" style={{ gap: 10 }}>

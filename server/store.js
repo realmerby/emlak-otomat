@@ -32,6 +32,10 @@ export function createDefaultState() {
       facebookPageId: '',
       evler101PostUrl: 'https://www.101evler.com/hesabim/ilan-ver/adim1',
       groupDelaySeconds: 15,
+      facebookSafetyProfile: 'safe',
+      facebookMaxDailyPosts: 20,
+      facebookDuplicateCooldownHours: 24,
+      facebookUniqueImageHash: true,
       facebookGroups: [
         {
           id: 'grp-sample-1',
@@ -48,7 +52,8 @@ export function createDefaultState() {
       ]
     },
     listings: [],
-    jobs: []
+    jobs: [],
+    facebookPostHistory: []
   };
 }
 
@@ -82,7 +87,8 @@ export function loadState() {
           : defaults.settings.facebookGroups
       },
       listings: Array.isArray(parsed.listings) ? parsed.listings : [],
-      jobs: Array.isArray(parsed.jobs) ? parsed.jobs : []
+      jobs: Array.isArray(parsed.jobs) ? parsed.jobs : [],
+      facebookPostHistory: Array.isArray(parsed.facebookPostHistory) ? parsed.facebookPostHistory : []
     };
   } catch {
     stateCache = createDefaultState();
@@ -119,6 +125,20 @@ export function updateSettings(partial = {}) {
   if (partial.groupDelaySeconds !== undefined) {
     const parsed = Number(partial.groupDelaySeconds);
     next.groupDelaySeconds = Number.isFinite(parsed) ? Math.max(5, Math.min(300, Math.round(parsed))) : 15;
+  }
+  if (['safe', 'balanced', 'fast'].includes(partial.facebookSafetyProfile)) {
+    next.facebookSafetyProfile = partial.facebookSafetyProfile;
+  }
+  if (partial.facebookMaxDailyPosts !== undefined) {
+    const parsed = Number(partial.facebookMaxDailyPosts);
+    next.facebookMaxDailyPosts = Number.isFinite(parsed) ? Math.max(1, Math.min(100, Math.round(parsed))) : 20;
+  }
+  if (partial.facebookDuplicateCooldownHours !== undefined) {
+    const parsed = Number(partial.facebookDuplicateCooldownHours);
+    next.facebookDuplicateCooldownHours = Number.isFinite(parsed) ? Math.max(0, Math.min(168, Math.round(parsed))) : 24;
+  }
+  if (typeof partial.facebookUniqueImageHash === 'boolean') {
+    next.facebookUniqueImageHash = partial.facebookUniqueImageHash;
   }
   if (Array.isArray(partial.facebookGroups)) {
     next.facebookGroups = partial.facebookGroups
@@ -350,4 +370,81 @@ export function createJob({ listing, channels, mode, autoSubmit, facebookGroupId
 
 export function saveJobUpdate() {
   saveState();
+}
+
+export function recordFacebookGroupPost({ listingId, listingTitle, groupId, groupUrl, groupName, status }) {
+  const state = loadState();
+  if (!Array.isArray(state.facebookPostHistory)) {
+    state.facebookPostHistory = [];
+  }
+  state.facebookPostHistory.unshift({
+    id: `fbp-${crypto.randomUUID().slice(0, 8)}`,
+    listingId: String(listingId || ''),
+    listingTitle: String(listingTitle || ''),
+    groupId: String(groupId || ''),
+    groupUrl: normalizeFacebookGroupUrl(groupUrl || ''),
+    groupName: String(groupName || ''),
+    status: status || 'published',
+    postedAt: new Date().toISOString()
+  });
+  if (state.facebookPostHistory.length > 500) {
+    state.facebookPostHistory = state.facebookPostHistory.slice(0, 500);
+  }
+  saveState();
+}
+
+export function getFacebookSafetyStats(settingsOverride = null) {
+  const state = loadState();
+  const settings = settingsOverride || state.settings;
+  const history = Array.isArray(state.facebookPostHistory) ? state.facebookPostHistory : [];
+  const now = Date.now();
+  const oneHourAgo = now - 60 * 60 * 1000;
+  const oneDayAgo = now - 24 * 60 * 60 * 1000;
+
+  let lastHourCount = 0;
+  let last24hCount = 0;
+  const recentGroupPosts = {};
+
+  for (const entry of history) {
+    const ts = Date.parse(entry.postedAt || '');
+    if (!Number.isFinite(ts)) continue;
+    if (ts >= oneHourAgo) lastHourCount++;
+    if (ts >= oneDayAgo) {
+      last24hCount++;
+      const key = (entry.groupUrl || '').toLowerCase();
+      if (key && !recentGroupPosts[key]) {
+        recentGroupPosts[key] = entry.postedAt;
+      }
+    }
+  }
+
+  return {
+    lastHourCount,
+    last24hCount,
+    maxDailyPosts: Number(settings.facebookMaxDailyPosts) || 20,
+    duplicateCooldownHours: Number(settings.facebookDuplicateCooldownHours ?? 24),
+    safetyProfile: settings.facebookSafetyProfile || 'safe',
+    uniqueImageHash: settings.facebookUniqueImageHash !== false,
+    recentGroupPosts
+  };
+}
+
+export function findRecentDuplicateGroupPost(listingId, groupUrl, cooldownHours = 24) {
+  const hours = Number(cooldownHours);
+  if (!Number.isFinite(hours) || hours <= 0) return null;
+  const state = loadState();
+  const history = Array.isArray(state.facebookPostHistory) ? state.facebookPostHistory : [];
+  const normTarget = normalizeFacebookGroupUrl(groupUrl || '').toLowerCase();
+  const cutoff = Date.now() - hours * 60 * 60 * 1000;
+
+  for (const entry of history) {
+    const ts = Date.parse(entry.postedAt || '');
+    if (!Number.isFinite(ts) || ts < cutoff) continue;
+    const sameGroup = (entry.groupUrl || '').toLowerCase() === normTarget;
+    const sameListing = listingId && entry.listingId === listingId;
+    if (sameGroup && sameListing) {
+      return entry;
+    }
+  }
+  return null;
 }

@@ -1,6 +1,15 @@
 import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
 import { withBrowserPage, detectAuthOrCaptcha } from './browserSession.js';
+import {
+  UPLOADS_DIR,
+  recordFacebookGroupPost,
+  getFacebookSafetyStats,
+  findRecentDuplicateGroupPost
+} from '../store.js';
 import { generateFacebookGroupCaption } from '../../src/utils/captionGenerator.js';
+import { getSafetyProfile } from '../../src/utils/facebookSafety.js';
 
 const RESERVED_GROUP_SLUGS = new Set([
   'feed',
@@ -23,6 +32,42 @@ const RESERVED_GROUP_SLUGS = new Set([
   'buy_sell_discussion'
 ]);
 
+const RESTRICTION_PATTERNS = [
+  /geçici olarak engellend/i,
+  /bu özelliği geçici olarak kullanamazsınız/i,
+  /çok hızlı gidiyorsunuz/i,
+  /hesabınız kısıtlandı/i,
+  /hesabın kısıtlandı/i,
+  /şüpheli etkinlik/i,
+  /topluluk standartlarımıza aykırı/i,
+  /spam olarak/i,
+  /gönderi paylaşman engellendi/i,
+  /gönderi paylaşamazsın/i,
+  /kimliğini doğrula/i,
+  /oturumun süresi doldu/i,
+  /temporarily blocked/i,
+  /can't use this feature right now/i,
+  /you'?re going too fast/i,
+  /you are going too fast/i,
+  /account restricted/i,
+  /suspicious activity/i,
+  /goes against our community standards/i,
+  /marked as spam/i,
+  /confirm your identity/i,
+  /limit how often you can post/i
+];
+
+function randomInt(min, max) {
+  const lo = Math.ceil(Math.min(min, max));
+  const hi = Math.floor(Math.max(min, max));
+  return Math.floor(Math.random() * (hi - lo + 1)) + lo;
+}
+
+async function humanPause(page, minMs, maxMs) {
+  const ms = randomInt(minMs, maxMs);
+  await page.waitForTimeout(ms);
+}
+
 export function isValidGroupUrl(url) {
   try {
     const parsed = new URL(url);
@@ -36,6 +81,164 @@ export function isValidGroupUrl(url) {
   } catch {
     return false;
   }
+}
+
+async function detectFacebookRestriction(page) {
+  const url = page.url().toLowerCase();
+  if (
+    url.includes('/checkpoint') ||
+    url.includes('/disabled') ||
+    url.includes('/locked') ||
+    url.includes('account_status') ||
+    url.includes('two_step_verification')
+  ) {
+    return {
+      restricted: true,
+      reason: `Güvenlik / kısıtlama ekranı algılandı (${page.url()})`
+    };
+  }
+
+  const textSample = await page
+    .evaluate(() => {
+      const dialogTexts = Array.from(document.querySelectorAll('div[role="dialog"], div[role="alert"]'))
+        .map((el) => el.innerText || '')
+        .join('\n');
+      const bodyTop = (document.body?.innerText || '').slice(0, 3500);
+      return `${dialogTexts}\n${bodyTop}`;
+    })
+    .catch(() => '');
+
+  for (const re of RESTRICTION_PATTERNS) {
+    const match = textSample.match(re);
+    if (match) {
+      return {
+        restricted: true,
+        reason: `Facebook kısıtlama/spam uyarısı algılandı: "${match[0]}"`
+      };
+    }
+  }
+
+  return { restricted: false };
+}
+
+function reorderImagesForGroup(imagePaths, groupIndex) {
+  if (imagePaths.length <= 2) return [...imagePaths];
+  const [cover, ...rest] = imagePaths;
+  // Rotate and lightly shuffle secondary photos differently for each group
+  const shift = groupIndex % rest.length;
+  const rotated = [...rest.slice(shift), ...rest.slice(0, shift)];
+  if (groupIndex % 2 === 1 && rotated.length >= 2) {
+    const swapped = [...rotated];
+    [swapped[0], swapped[swapped.length - 1]] = [swapped[swapped.length - 1], swapped[0]];
+    return [cover, ...swapped];
+  }
+  return [cover, ...rotated];
+}
+
+function getMimeType(filePath) {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.png') return 'image/png';
+  if (ext === '.webp') return 'image/webp';
+  return 'image/jpeg';
+}
+
+async function createUniqueGroupImages(context, imagePaths, groupIndex) {
+  const ordered = reorderImagesForGroup(imagePaths, groupIndex);
+  const tempDir = path.join(UPLOADS_DIR, `.fb-tmp-${Date.now()}-${crypto.randomUUID().slice(0, 6)}`);
+  fs.mkdirSync(tempDir, { recursive: true });
+
+  const outPaths = [];
+  let helperPage = null;
+
+  try {
+    helperPage = await context.newPage();
+
+    for (let idx = 0; idx < ordered.length; idx++) {
+      const srcPath = ordered[idx];
+      const outPath = path.join(tempDir, `grp${groupIndex + 1}-img${idx + 1}-${crypto.randomUUID().slice(0, 6)}.jpg`);
+
+      try {
+        const rawBuf = fs.readFileSync(srcPath);
+        const mime = getMimeType(srcPath);
+        const dataUrl = `data:${mime};base64,${rawBuf.toString('base64')}`;
+
+        // Imperceptible 1-3px crop + tiny brightness nudge + varied JPEG quality
+        // Changes both exact file hash (SHA256/MD5) and perceptual hash (PDQ/dHash)
+        const cropLeft = randomInt(1, 3);
+        const cropTop = randomInt(1, 3);
+        const cropRight = randomInt(1, 3);
+        const cropBottom = randomInt(1, 3);
+        const brightness = (0.988 + Math.random() * 0.024).toFixed(3); // 0.988 .. 1.012
+        const quality = Number((0.9 + Math.random() * 0.045).toFixed(3)); // 0.900 .. 0.945
+
+        const processedBase64 = await helperPage.evaluate(
+          async ({ src, cl, ct, cr, cb, br, q }) => {
+            const img = new Image();
+            await new Promise((resolve, reject) => {
+              img.onload = resolve;
+              img.onerror = reject;
+              img.src = src;
+            });
+
+            const canCrop = img.naturalWidth > 120 && img.naturalHeight > 120;
+            const sx = canCrop ? cl : 0;
+            const sy = canCrop ? ct : 0;
+            const sw = canCrop ? img.naturalWidth - cl - cr : img.naturalWidth;
+            const sh = canCrop ? img.naturalHeight - ct - cb : img.naturalHeight;
+
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, sw);
+            canvas.height = Math.max(1, sh);
+            const ctx = canvas.getContext('2d');
+            ctx.filter = `brightness(${br})`;
+            ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+
+            const outUrl = canvas.toDataURL('image/jpeg', q);
+            return outUrl.split(',')[1] || '';
+          },
+          {
+            src: dataUrl,
+            cl: cropLeft,
+            ct: cropTop,
+            cr: cropRight,
+            cb: cropBottom,
+            br: brightness,
+            q: quality
+          }
+        );
+
+        if (processedBase64) {
+          fs.writeFileSync(outPath, Buffer.from(processedBase64, 'base64'));
+          outPaths.push(outPath);
+          continue;
+        }
+      } catch {
+        // Fallback: copy with unique trailing harmless bytes so file hash still differs
+      }
+
+      const fallbackExt = path.extname(srcPath) || '.jpg';
+      const fallbackPath = path.join(tempDir, `grp${groupIndex + 1}-raw${idx + 1}${fallbackExt}`);
+      const original = fs.readFileSync(srcPath);
+      const salt = Buffer.from(`\n<!-- eo:${crypto.randomUUID()} -->`);
+      fs.writeFileSync(fallbackPath, Buffer.concat([original, salt]));
+      outPaths.push(fallbackPath);
+    }
+  } finally {
+    if (helperPage) {
+      await helperPage.close().catch(() => {});
+    }
+  }
+
+  return {
+    paths: outPaths,
+    cleanup: () => {
+      try {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      } catch {
+        // best-effort temp cleanup
+      }
+    }
+  };
 }
 
 async function extractGroupsFromPage(page) {
@@ -84,7 +287,6 @@ async function extractGroupsFromPage(page) {
           .map((line) => line.trim())
           .filter(Boolean);
 
-        // Pick the cleanest primary name line (skip meta lines like "Son etkinlik", "Last active", button labels)
         const candidateName =
           rawText.find((line) => {
             const lower = line.toLocaleLowerCase('tr-TR');
@@ -105,7 +307,6 @@ async function extractGroupsFromPage(page) {
             found.set(key, { name: candidateName, url: normUrl, slug });
           }
         } else if (candidateName && candidateName.length > existing.name.length && candidateName.length <= 120) {
-          // Prefer fuller group title over short/truncated label if reasonable
           if (!candidateName.includes('·')) {
             existing.name = candidateName;
           }
@@ -116,7 +317,6 @@ async function extractGroupsFromPage(page) {
     const main = document.querySelector('[role="main"]');
     collectFromRoot(main);
 
-    // Fallback: also inspect sidebar / full document if main yielded few items
     if (found.size < 2) {
       collectFromRoot(document.body);
     }
@@ -145,7 +345,6 @@ export async function syncFacebookJoinedGroups() {
       };
     }
 
-    // Scroll to load all joined groups (Facebook lazy-loads long group lists)
     let previousCount = 0;
     let stableRounds = 0;
     let groups = await extractGroupsFromPage(page);
@@ -153,7 +352,6 @@ export async function syncFacebookJoinedGroups() {
     for (let round = 0; round < 14; round++) {
       await page.evaluate(() => {
         window.scrollBy(0, 1200);
-        // Also scroll any inner scrollable groups container if present
         const scrollables = Array.from(document.querySelectorAll('[role="main"] div, [role="navigation"] div')).filter(
           (el) => {
             const style = window.getComputedStyle(el);
@@ -179,7 +377,6 @@ export async function syncFacebookJoinedGroups() {
       }
     }
 
-    // Secondary fallback: try /groups/feed/ left navigation if joins page returned 0
     if (groups.length === 0) {
       await page.goto('https://www.facebook.com/groups/feed/', {
         waitUntil: 'domcontentloaded',
@@ -210,8 +407,6 @@ export async function syncFacebookJoinedGroups() {
 }
 
 async function ensureDiscussionTabIfBuySell(page, log, groupName) {
-  // In Buy & Sell groups, Facebook may default to "Satın Al ve Sat" / "Buy and Sell".
-  // Switching to "Tartışma" / "Discussion" ensures standard Photo + Text posting works cleanly.
   const discussionTab = page
     .locator('a[role="tab"], div[role="tab"], a[href*="/groups/"]')
     .filter({ hasText: /^(tartışma|discussion)$/i })
@@ -223,12 +418,21 @@ async function ensureDiscussionTabIfBuySell(page, log, groupName) {
       if (selected !== 'true') {
         log('info', `"${groupName}": Tartışma sekmesine geçiliyor...`);
         await discussionTab.click({ timeout: 4000 });
-        await page.waitForTimeout(1600);
+        await humanPause(page, 1400, 2200);
       }
     }
   } catch {
-    // Non-fatal; proceed with composer detection
+    // Non-fatal
   }
+}
+
+async function simulateNaturalGroupArrival(page) {
+  await humanPause(page, 2200, 4200);
+  const scrollDist = randomInt(140, 320);
+  await page.evaluate((y) => window.scrollBy({ top: y, behavior: 'smooth' }), scrollDist).catch(() => {});
+  await humanPause(page, 700, 1500);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' })).catch(() => {});
+  await humanPause(page, 700, 1400);
 }
 
 async function openComposer(page) {
@@ -243,6 +447,7 @@ async function openComposer(page) {
     try {
       if ((await loc.count()) > 0 && (await loc.isVisible({ timeout: 2200 }))) {
         await loc.scrollIntoViewIfNeeded().catch(() => {});
+        await humanPause(page, 350, 850);
         await loc.click({ timeout: 5000 });
         return true;
       }
@@ -273,24 +478,22 @@ async function findComposerDialog(page) {
   return null;
 }
 
-async function uploadImagesToDialog(page, dialog, validImages, log, groupName) {
-  if (!validImages.length) return { uploaded: false, count: 0 };
+async function uploadImagesToDialog(page, dialog, imagePaths, log, groupName) {
+  if (!imagePaths.length) return { uploaded: false, count: 0 };
 
-  log('info', `"${groupName}": ${validImages.length} fotoğraf ekleniyor...`);
+  log('info', `"${groupName}": ${imagePaths.length} fotoğraf ekleniyor...`);
   let attached = false;
 
-  // 1. Direct file input already present inside the dialog
   const directInput = dialog.locator('input[type="file"][accept*="image"], input[type="file"]').first();
   if ((await directInput.count()) > 0) {
     try {
-      await directInput.setInputFiles(validImages);
+      await directInput.setInputFiles(imagePaths);
       attached = true;
     } catch {
       attached = false;
     }
   }
 
-  // 2. Reveal photo uploader via Photo/Video icon inside the composer dialog
   if (!attached) {
     const photoBtn = dialog
       .locator('[aria-label*="Fotoğraf"], [aria-label*="Photo"], div[role="button"]:has-text("Fotoğraf"), div[role="button"]:has-text("Photo")')
@@ -302,13 +505,13 @@ async function uploadImagesToDialog(page, dialog, validImages, log, groupName) {
         await photoBtn.click({ timeout: 4000 });
         const chooser = await chooserPromise;
         if (chooser) {
-          await chooser.setFiles(validImages);
+          await chooser.setFiles(imagePaths);
           attached = true;
         } else {
           await page.waitForTimeout(800);
           const revealedInput = dialog.locator('input[type="file"]').first();
           if ((await revealedInput.count()) > 0) {
-            await revealedInput.setInputFiles(validImages);
+            await revealedInput.setInputFiles(imagePaths);
             attached = true;
           }
         }
@@ -323,7 +526,6 @@ async function uploadImagesToDialog(page, dialog, validImages, log, groupName) {
     return { uploaded: false, count: 0 };
   }
 
-  // 3. Wait intelligently for previews to appear and upload progress bars to finish
   const deadline = Date.now() + 30000;
   let previewCount = 0;
 
@@ -348,33 +550,35 @@ async function uploadImagesToDialog(page, dialog, validImages, log, groupName) {
 
     previewCount = status.imgCount;
     if (previewCount > 0 && !status.busy) {
-      // Give Facebook a short moment to finalize upload state
-      await page.waitForTimeout(1200);
+      await humanPause(page, 1200, 2200);
       break;
     }
     await page.waitForTimeout(800);
   }
 
-  log('info', `"${groupName}": Fotoğraflar işlendi (${validImages.length} dosya eklendi).`);
-  return { uploaded: true, count: validImages.length };
+  log('info', `"${groupName}": Fotoğraflar işlendi (${imagePaths.length} dosya eklendi).`);
+  return { uploaded: true, count: imagePaths.length };
 }
 
-async function typeMultilineIntoFacebookBox(page, textbox, text) {
+async function typeMultilineHumanLike(page, textbox, text) {
   await textbox.waitFor({ state: 'visible', timeout: 8000 });
+  await humanPause(page, 400, 900);
   await textbox.click();
-  await page.waitForTimeout(250);
+  await humanPause(page, 350, 750);
 
   const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (line.length > 0) {
       await page.keyboard.insertText(line);
+      await humanPause(page, 55, 165);
     }
     if (i < lines.length - 1) {
       await page.keyboard.press('Shift+Enter');
+      await humanPause(page, line.length === 0 ? 150 : 40, line.length === 0 ? 320 : 110);
     }
   }
-  await page.waitForTimeout(600);
+  await humanPause(page, 700, 1400);
 }
 
 export async function publishToFacebookGroups(listing, caption, imagePaths, settings, autoSubmit, log, options = {}) {
@@ -399,27 +603,75 @@ export async function publishToFacebookGroups(listing, caption, imagePaths, sett
     );
   }
 
+  const profileId = options.facebookSafetyProfile || settings.facebookSafetyProfile || 'safe';
+  const profile = getSafetyProfile(profileId);
+  const maxDailyPosts = Number(settings.facebookMaxDailyPosts) || profile.maxPerDay;
+  const duplicateCooldownHours = Number(settings.facebookDuplicateCooldownHours ?? 24);
+  const uniqueImageHash =
+    typeof options.facebookUniqueImageHash === 'boolean'
+      ? options.facebookUniqueImageHash
+      : settings.facebookUniqueImageHash !== false;
+
   const validImages = (imagePaths || []).filter((p) => fs.existsSync(p)).slice(0, 10);
-  const baseDelaySec = Math.max(5, Number(settings.groupDelaySeconds) || 15);
   const varyText = options.varyFacebookText !== false;
   const customGroupCaptions = options.facebookGroupCaptions || {};
 
+  const initialStats = getFacebookSafetyStats(settings);
+  log(
+    'info',
+    `🛡️ Güvenlik Profili: ${profile.label} | Son 24 saat: ${initialStats.last24hCount}/${maxDailyPosts} grup, Son 1 saat: ${initialStats.lastHourCount}/${profile.maxPerHour} grup`
+  );
+
   let postedCount = 0;
+  let skippedCount = 0;
   let reviewCount = 0;
   let failedCount = 0;
+  let circuitBrokenReason = null;
 
   for (let i = 0; i < activeGroups.length; i++) {
     const group = activeGroups[i];
 
-    // Prepare per-group text (zero-AI variation engine or explicit per-group text)
+    // 1. Check daily & hourly safety quotas before opening next group
+    const stats = getFacebookSafetyStats(settings);
+    if (stats.last24hCount >= maxDailyPosts) {
+      log(
+        'warn',
+        `🛡️ Günlük güvenlik kotasına ulaşıldı (${stats.last24hCount}/${maxDailyPosts} grup). Hesabınızı korumak için kalan ${activeGroups.length - i} grup durduruldu.`
+      );
+      break;
+    }
+    if (profile.id !== 'fast' && stats.lastHourCount >= profile.maxPerHour) {
+      log(
+        'warn',
+        `🛡️ Saatlik güvenlik kotasına ulaşıldı (${stats.lastHourCount}/${profile.maxPerHour} grup). Hesabınızı korumak için kalan ${activeGroups.length - i} grup durduruldu.`
+      );
+      break;
+    }
+
+    // 2. Duplicate protection (same listing -> same group within cooldown hours)
+    if (duplicateCooldownHours > 0) {
+      const dup = findRecentDuplicateGroupPost(listing.id, group.url, duplicateCooldownHours);
+      if (dup) {
+        skippedCount++;
+        log(
+          'warn',
+          `[${i + 1}/${activeGroups.length}] "${group.name}" atlandı — bu ilan son ${duplicateCooldownHours} saat içinde bu grupta zaten paylaşıldı.`
+        );
+        continue;
+      }
+    }
+
+    // 3. Prepare per-group text (combinatorial zero-AI variation or explicit custom text)
     let groupCaption = caption;
     let variationLabel = 'Standart Metin';
 
     if (typeof customGroupCaptions[group.id] === 'string' && customGroupCaptions[group.id].trim()) {
       groupCaption = customGroupCaptions[group.id].trim();
-      variationLabel = 'Özel Grup Metni';
+      variationLabel = 'Özel / Önizlenen Varyasyon';
     } else if (varyText) {
-      const generated = generateFacebookGroupCaption(listing, settings, i);
+      const generated = generateFacebookGroupCaption(listing, settings, i, {
+        groupSeed: group.id || group.url || group.name
+      });
       groupCaption = generated.text;
       variationLabel = generated.styleLabel;
     }
@@ -427,122 +679,147 @@ export async function publishToFacebookGroups(listing, caption, imagePaths, sett
     log('info', `[${i + 1}/${activeGroups.length}] "${group.name}" grubu açılıyor... (Metin: ${variationLabel})`);
 
     const groupResult = await withBrowserPage(async (page, keepOpen) => {
-      await page.goto(group.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
-      await page.waitForTimeout(2500);
-
-      const authCheck = await detectAuthOrCaptcha(page);
-      if (authCheck.blocked) {
-        keepOpen();
-        return { status: 'needs_login', message: authCheck.reason };
-      }
-
-      await ensureDiscussionTabIfBuySell(page, log, group.name);
-
-      const opened = await openComposer(page);
-      if (!opened) {
-        keepOpen();
-        return {
-          status: 'error',
-          message: `"${group.name}" grubunda paylaşım kutusu bulunamadı. Gruba üye olduğunuzdan ve paylaşım izniniz olduğundan emin olun.`
-        };
-      }
-
-      const dialog = await findComposerDialog(page);
-      if (!dialog) {
-        keepOpen();
-        return {
-          status: 'error',
-          message: `"${group.name}" grubunda gönderi penceresi açılamadı. Chrome sekmesini kontrol edin.`
-        };
-      }
-      await page.waitForTimeout(800);
-
-      // First type the caption, then attach photos (more reliable in Facebook's composer layout)
-      log('info', `"${group.name}": "${variationLabel}" metni yazılıyor (${groupCaption.length} karakter)...`);
-      const textbox = dialog.locator('div[role="textbox"][contenteditable="true"]').first();
-      await typeMultilineIntoFacebookBox(page, textbox, groupCaption);
-
-      if (validImages.length > 0) {
-        await uploadImagesToDialog(page, dialog, validImages, log, group.name);
-      }
-
-      if (!autoSubmit) {
-        keepOpen();
-        return {
-          status: 'ready_for_review',
-          message: `"${group.name}" grubunda gönderi hazırlandı (${variationLabel})! Açık Chrome sekmesinden kontrol edip Paylaş'a basabilirsiniz.`
-        };
-      }
-
-      log('info', `"${group.name}": Paylaş butonu kontrol ediliyor...`);
-      const postBtn = dialog
-        .getByRole('button', { name: /^(paylaş|gönderi paylaş|post|gönder|publish)$/i })
-        .first();
-
+      let imageVariantBundle = null;
       try {
-        await postBtn.waitFor({ state: 'visible', timeout: 10000 });
+        await page.goto(group.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+        await simulateNaturalGroupArrival(page);
 
-        // Wait up to 15s for Paylaş button to become enabled after media upload
-        const enableDeadline = Date.now() + 15000;
-        let isDisabled = true;
-        while (Date.now() < enableDeadline) {
-          const ariaDisabled = await postBtn.getAttribute('aria-disabled');
-          const domDisabled = await postBtn.isDisabled().catch(() => false);
-          if (ariaDisabled !== 'true' && !domDisabled) {
-            isDisabled = false;
-            break;
-          }
-          await page.waitForTimeout(700);
+        const authCheck = await detectAuthOrCaptcha(page);
+        if (authCheck.blocked) {
+          keepOpen();
+          return { status: 'needs_login', message: authCheck.reason };
         }
 
-        if (isDisabled) {
+        const preRestrict = await detectFacebookRestriction(page);
+        if (preRestrict.restricted) {
+          keepOpen();
+          return { status: 'circuit_break', message: preRestrict.reason };
+        }
+
+        await ensureDiscussionTabIfBuySell(page, log, group.name);
+
+        const opened = await openComposer(page);
+        if (!opened) {
+          keepOpen();
+          return {
+            status: 'error',
+            message: `"${group.name}" grubunda paylaşım kutusu bulunamadı. Gruba üye olduğunuzdan ve paylaşım izniniz olduğundan emin olun.`
+          };
+        }
+
+        const dialog = await findComposerDialog(page);
+        if (!dialog) {
+          keepOpen();
+          return {
+            status: 'error',
+            message: `"${group.name}" grubunda gönderi penceresi açılamadı. Chrome sekmesini kontrol edin.`
+          };
+        }
+        await humanPause(page, 800, 1500);
+
+        // Prepare unique image hashes + per-group photo order before uploading
+        let imagesForThisGroup = validImages;
+        if (validImages.length > 0 && uniqueImageHash) {
+          imageVariantBundle = await createUniqueGroupImages(page.context(), validImages, i);
+          imagesForThisGroup = imageVariantBundle.paths;
+          log('info', `"${group.name}": ${imagesForThisGroup.length} görsel benzersiz dosya hash'i ve sıralama ile hazırlandı.`);
+        }
+
+        log('info', `"${group.name}": metin insan hızında yazılıyor (${groupCaption.length} karakter)...`);
+        const textbox = dialog.locator('div[role="textbox"][contenteditable="true"]').first();
+        await typeMultilineHumanLike(page, textbox, groupCaption);
+
+        if (imagesForThisGroup.length > 0) {
+          await uploadImagesToDialog(page, dialog, imagesForThisGroup, log, group.name);
+        }
+
+        if (!autoSubmit) {
           keepOpen();
           return {
             status: 'ready_for_review',
-            message: `"${group.name}" grubunda Paylaş butonu aktif olmadı (görsel yükleniyor olabilir). Chrome sekmesinden tamamlayın.`
+            message: `"${group.name}" grubunda gönderi hazırlandı (${variationLabel})! Açık Chrome sekmesinden kontrol edip Paylaş'a basabilirsiniz.`
           };
         }
 
-        await postBtn.click();
+        log('info', `"${group.name}": Paylaş butonu kontrol ediliyor...`);
+        const postBtn = dialog
+          .getByRole('button', { name: /^(paylaş|gönderi paylaş|post|gönder|publish)$/i })
+          .first();
 
-        // Wait for composer dialog to close or show admin-approval confirmation
-        const closed = await dialog
-          .waitFor({ state: 'hidden', timeout: 22000 })
-          .then(() => true)
-          .catch(() => false);
+        try {
+          await postBtn.waitFor({ state: 'visible', timeout: 10000 });
 
-        await page.waitForTimeout(1800);
+          const enableDeadline = Date.now() + 15000;
+          let isDisabled = true;
+          while (Date.now() < enableDeadline) {
+            const ariaDisabled = await postBtn.getAttribute('aria-disabled');
+            const domDisabled = await postBtn.isDisabled().catch(() => false);
+            if (ariaDisabled !== 'true' && !domDisabled) {
+              isDisabled = false;
+              break;
+            }
+            await page.waitForTimeout(700);
+          }
 
-        const bodySnippet = await page
-          .evaluate(() => (document.body?.innerText || '').slice(0, 4000).toLocaleLowerCase('tr-TR'))
-          .catch(() => '');
+          if (isDisabled) {
+            keepOpen();
+            return {
+              status: 'ready_for_review',
+              message: `"${group.name}" grubunda Paylaş butonu aktif olmadı (görsel yükleniyor olabilir). Chrome sekmesinden tamamlayın.`
+            };
+          }
 
-        const pendingApproval =
-          bodySnippet.includes('onay için gönderildi') ||
-          bodySnippet.includes('yönetici onay') ||
-          bodySnippet.includes('pending approval') ||
-          bodySnippet.includes('submitted for approval');
+          // Natural review pause before hitting Paylaş
+          await humanPause(page, 1800, 3600);
+          await postBtn.click();
 
-        if (closed || pendingApproval) {
+          const closed = await dialog
+            .waitFor({ state: 'hidden', timeout: 22000 })
+            .then(() => true)
+            .catch(() => false);
+
+          await humanPause(page, 1800, 2800);
+
+          // Circuit breaker check immediately after posting
+          const postRestrict = await detectFacebookRestriction(page);
+          if (postRestrict.restricted) {
+            keepOpen();
+            return { status: 'circuit_break', message: postRestrict.reason };
+          }
+
+          const bodySnippet = await page
+            .evaluate(() => (document.body?.innerText || '').slice(0, 4000).toLocaleLowerCase('tr-TR'))
+            .catch(() => '');
+
+          const pendingApproval =
+            bodySnippet.includes('onay için gönderildi') ||
+            bodySnippet.includes('yönetici onay') ||
+            bodySnippet.includes('pending approval') ||
+            bodySnippet.includes('submitted for approval');
+
+          if (closed || pendingApproval) {
+            return {
+              status: 'published',
+              message: pendingApproval
+                ? `"${group.name}" grubunda gönderi yönetici onayına gönderildi! (${variationLabel})`
+                : `"${group.name}" grubunda otomatik paylaşıldı! (${variationLabel})`
+            };
+          }
+
+          keepOpen();
           return {
-            status: 'published',
-            message: pendingApproval
-              ? `"${group.name}" grubunda gönderi yönetici onayına gönderildi! (${variationLabel})`
-              : `"${group.name}" grubunda otomatik paylaşıldı! (${variationLabel})`
+            status: 'ready_for_review',
+            message: `"${group.name}" grubunda Paylaş tıklandı ancak pencere kapanmadı. Chrome sekmesinden doğrulayın.`
+          };
+        } catch {
+          keepOpen();
+          return {
+            status: 'ready_for_review',
+            message: `"${group.name}" grubunda metin ve görseller hazırlandı ancak Paylaş butonu doğrulanamadı. Chrome sekmesinden onaylayın.`
           };
         }
-
-        keepOpen();
-        return {
-          status: 'ready_for_review',
-          message: `"${group.name}" grubunda Paylaş tıklandı ancak pencere kapanmadı. Chrome sekmesinden doğrulayın.`
-        };
-      } catch {
-        keepOpen();
-        return {
-          status: 'ready_for_review',
-          message: `"${group.name}" grubunda metin ve görseller hazırlandı ancak Paylaş butonu doğrulanamadı. Chrome sekmesinden onaylayın.`
-        };
+      } finally {
+        imageVariantBundle?.cleanup();
       }
     });
 
@@ -555,8 +832,26 @@ export async function publishToFacebookGroups(listing, caption, imagePaths, sett
       };
     }
 
+    if (groupResult.status === 'circuit_break') {
+      circuitBrokenReason = groupResult.message;
+      const remaining = activeGroups.length - i - 1;
+      log(
+        'error',
+        `🛑 ACİL FREN DEVREDE: ${groupResult.message} — Hesap güvenliği için kalan ${remaining} grup durduruldu!`
+      );
+      break;
+    }
+
     if (groupResult.status === 'published') {
       postedCount++;
+      recordFacebookGroupPost({
+        listingId: listing.id,
+        listingTitle: listing.title,
+        groupId: group.id,
+        groupUrl: group.url,
+        groupName: group.name,
+        status: 'published'
+      });
       log('success', groupResult.message);
     } else if (groupResult.status === 'ready_for_review') {
       reviewCount++;
@@ -566,25 +861,66 @@ export async function publishToFacebookGroups(listing, caption, imagePaths, sett
       log('error', groupResult.message);
     }
 
+    // 4. Smart anti-ban delay & periodic batch break before next group
     if (i < activeGroups.length - 1) {
-      const jitter = Math.floor(Math.random() * 8);
-      const waitSec = baseDelaySec + jitter;
-      log('info', `Facebook spam koruması için sonraki gruptan önce ${waitSec} sn bekleniyor...`);
+      const completedSoFar = postedCount + reviewCount;
+      let waitSec;
+      let isBatchBreak = false;
+
+      if (
+        profile.batchBreakEvery > 0 &&
+        completedSoFar > 0 &&
+        completedSoFar % profile.batchBreakEvery === 0
+      ) {
+        waitSec = randomInt(profile.batchBreakMinSec, profile.batchBreakMaxSec);
+        isBatchBreak = true;
+      } else if (profile.id === 'fast') {
+        const base = Math.max(5, Number(settings.groupDelaySeconds) || 15);
+        waitSec = randomInt(base, base + 10);
+      } else {
+        waitSec = randomInt(profile.minDelaySec, profile.maxDelaySec);
+      }
+
+      if (isBatchBreak) {
+        log(
+          'info',
+          `☕ Güvenlik molası (${completedSoFar} grup tamamlandı): Hesap güvenliği için sonraki gruptan önce ${waitSec} sn bekleniyor...`
+        );
+      } else {
+        log(
+          'info',
+          `🛡️ Spam koruması (${profile.shortLabel}): Sonraki gruptan önce ${waitSec} sn bekleniyor...`
+        );
+      }
       await new Promise((r) => setTimeout(r, waitSec * 1000));
     }
+  }
+
+  if (circuitBrokenReason) {
+    return {
+      status: 'error',
+      summary: `Acil Fren durdurdu (${postedCount} paylaşıldı): ${circuitBrokenReason}`,
+      externalUrl: activeGroups[0].url
+    };
   }
 
   if (postedCount === activeGroups.length) {
     return {
       status: 'published',
-      summary: `${postedCount}/${activeGroups.length} Facebook grubunda otomatik paylaşıldı`,
+      summary: `${postedCount}/${activeGroups.length} Facebook grubunda güvenle paylaşıldı`,
       externalUrl: activeGroups[0].url
     };
   }
-  if (postedCount > 0 || reviewCount > 0) {
+  if (postedCount > 0 || reviewCount > 0 || skippedCount > 0) {
+    const parts = [
+      postedCount ? `${postedCount} paylaşıldı` : null,
+      skippedCount ? `${skippedCount} atlandı (24s koruma)` : null,
+      reviewCount ? `${reviewCount} onay bekliyor` : null,
+      failedCount ? `${failedCount} hata` : null
+    ].filter(Boolean);
     return {
-      status: 'ready_for_review',
-      summary: `${postedCount} paylaşıldı, ${reviewCount} onay bekliyor, ${failedCount} hata`,
+      status: postedCount > 0 && failedCount === 0 && reviewCount === 0 ? 'published' : 'ready_for_review',
+      summary: parts.join(', '),
       externalUrl: activeGroups[0].url
     };
   }
