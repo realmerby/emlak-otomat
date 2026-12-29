@@ -7,7 +7,7 @@ import {
   saveJobUpdate,
   updateListingChannelStatus
 } from './store.js';
-import { publishToInstagram, publishToFacebookPage } from './connectors/metaGraph.js';
+import { publishToInstagramBrowser } from './connectors/instagramBrowser.js';
 import { publishToFacebookGroups } from './connectors/facebookGroups.js';
 import { publishTo101EvlerBrowser } from './connectors/evler101.js';
 import { generateFacebookGroupCaption } from '../src/utils/captionGenerator.js';
@@ -135,29 +135,25 @@ async function runSimulationChannel(channel, listing, settings, autoSubmit, log,
       };
 
     case 'instagram':
-      log('info', 'Simülasyon: Meta Graph API v21.0 medya paketi hazırlanıyor...');
+      log('info', 'Simülasyon: Kalıcı Chrome oturumuyla instagram.com açılıyor...');
       await wait(450);
-      log('info', `${imgCount || 1} görsel ${imgCount > 1 ? 'Carousel' : 'Tekli Gönderi'} olarak işlendi.`);
-      await wait(500);
-      log('info', `Açıklama doğrulandı (${(listing.captions?.instagram || '').length} karakter).`);
-      await wait(400);
-      log('success', 'Simülasyon: Instagram gönderisi yayınlandı!');
+      log('info', `${imgCount || 1} görsel ${imgCount > 1 ? 'Carousel' : 'Tekli Gönderi'} olarak "Oluştur" penceresine yüklendi.`);
+      await wait(450);
+      log('info', `Açıklama yazıldı (${(listing.captions?.instagram || '').length} karakter).`);
+      await wait(350);
+      if (autoSubmit) {
+        log('success', 'Simülasyon: Instagram "Paylaş" butonuna otomatik basıldı!');
+        return {
+          status: 'simulated',
+          summary: `Test başarılı: Instagram Chrome ${imgCount > 1 ? 'carousel' : 'gönderi'} akışı hazır`,
+          externalUrl: 'https://www.instagram.com/'
+        };
+      }
+      log('warn', 'Simülasyon: Instagram gönderisi son onayınız için Chrome sekmesinde açık bırakıldı.');
       return {
-        status: 'simulated',
-        summary: `Test başarılı: Instagram ${imgCount > 1 ? 'carousel' : 'gönderi'} akışı hazır`,
-        externalUrl: null
-      };
-
-    case 'facebook_page':
-      log('info', 'Simülasyon: Facebook Sayfası multipart fotoğraf yüklemesi yapılıyor...');
-      await wait(450);
-      log('info', `${imgCount} görsel taslak olarak sayfaya eklendi.`);
-      await wait(450);
-      log('success', 'Simülasyon: Facebook Sayfası gönderisi yayınlandı!');
-      return {
-        status: 'simulated',
-        summary: `Test başarılı: Facebook Sayfa akışı doğrulandı (${imgCount} görsel)`,
-        externalUrl: null
+        status: 'ready_for_review',
+        summary: 'Test başarılı: Instagram gönderisi hazırlandı, onay modunda bekliyor',
+        externalUrl: 'https://www.instagram.com/'
       };
 
     case 'facebook_groups': {
@@ -232,19 +228,12 @@ async function runJob(job, listing, settings, jobOptions = {}) {
       if (job.mode === 'simulation' || channel === '101evler_xml') {
         outcome = await runSimulationChannel(channel, listing, settings, job.autoSubmit, log, jobOptions);
       } else if (channel === 'instagram') {
-        outcome = await publishToInstagram(
+        outcome = await publishToInstagramBrowser(
           listing,
           listing.captions?.instagram || listing.description,
-          imageUrls,
-          settings,
-          log
-        );
-      } else if (channel === 'facebook_page') {
-        outcome = await publishToFacebookPage(
-          listing,
-          listing.captions?.facebook || listing.description,
           imagePaths,
           settings,
+          job.autoSubmit,
           log
         );
       } else if (channel === 'facebook_groups') {

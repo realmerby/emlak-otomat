@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Save,
-  CheckCircle2,
   Chrome,
   Plus,
   Trash2,
@@ -10,15 +9,14 @@ import {
   ShieldAlert,
   ShieldCheck,
   Link2,
-  RefreshCw
+  RefreshCw,
+  Instagram
 } from 'lucide-react';
 import { FACEBOOK_SAFETY_PROFILES } from '../utils/facebookSafety.js';
 
 export default function IntegrationsView({ settings, onSaved, notify }) {
   const [draft, setDraft] = useState(settings);
   const [saving, setSaving] = useState(false);
-  const [testingMeta, setTestingMeta] = useState(false);
-  const [metaResult, setMetaResult] = useState(null);
   const [openingTarget, setOpeningTarget] = useState(null);
   const [syncingGroups, setSyncingGroups] = useState(false);
   const [syncStatus, setSyncStatus] = useState(null);
@@ -53,29 +51,6 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
       notify(err.message, 'error');
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function testMeta() {
-    setTestingMeta(true);
-    setMetaResult(null);
-    try {
-      const res = await fetch('/api/integrations/meta/test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          metaAccessToken: draft.metaAccessToken,
-          facebookPageId: draft.facebookPageId,
-          instagramAccountId: draft.instagramAccountId
-        })
-      });
-      const data = await res.json();
-      setMetaResult(data);
-      notify(data.message, data.ok ? 'success' : 'error');
-    } catch (err) {
-      setMetaResult({ ok: false, message: err.message });
-    } finally {
-      setTestingMeta(false);
     }
   }
 
@@ -167,7 +142,7 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
         <div>
           <h1 className="page-title">Entegrasyonlar &amp; Oturumlar</h1>
           <p className="page-desc">
-            Ofis profilinizi, Meta API anahtarlarınızı, 101evler XML feed&apos;ini ve kalıcı Chrome oturumlarını buradan yönetin.
+            Ofis profilinizi, 101evler XML feed&apos;ini ve kalıcı Chrome oturumlarını (101evler, Instagram, Facebook Grupları) buradan yönetin.
           </p>
         </div>
         <button type="submit" className="btn btn-primary" disabled={saving}>
@@ -206,7 +181,7 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
             />
           </div>
           <div className="field">
-            <label>Public Base URL (Instagram &amp; XML için)</label>
+            <label>Public Base URL (101evler XML için)</label>
             <input
               className="input mono"
               placeholder="http://localhost:3456"
@@ -259,75 +234,29 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
         </div>
       </div>
 
-      {/* Meta Graph API */}
+      {/* Instagram (Persistent Chrome Session) */}
       <div className="card">
         <div className="card-header">
-          <h2 className="card-title">Meta Graph API v21.0 (Instagram &amp; Facebook Sayfası)</h2>
+          <h2 className="card-title">
+            <Instagram size={17} color="#f472b6" /> Instagram (Kalıcı Chrome Oturumu)
+          </h2>
           <button
             type="button"
-            className="btn btn-sm"
-            disabled={testingMeta}
-            onClick={testMeta}
+            className="btn btn-primary btn-sm"
+            disabled={openingTarget === 'instagram'}
+            onClick={() => openBrowserLogin('instagram')}
           >
-            <CheckCircle2 size={14} />
-            {testingMeta ? 'Test ediliyor...' : 'Bağlantıyı Test Et'}
+            <Chrome size={14} />
+            {openingTarget === 'instagram' ? 'Açılıyor...' : 'Instagram Oturumunu Aç (Chrome)'}
           </button>
         </div>
 
-        <div className="form-grid">
-          <div className="field col-span-2">
-            <label>Long-Lived Page Access Token</label>
-            <input
-              type="password"
-              className="input mono"
-              placeholder="EAAG..."
-              value={draft.metaAccessToken || ''}
-              onChange={(e) => setDraft({ ...draft, metaAccessToken: e.target.value })}
-            />
-          </div>
-          <div className="field">
-            <label>Instagram Business Account ID</label>
-            <input
-              className="input mono"
-              placeholder="17841400000000000"
-              value={draft.instagramAccountId || ''}
-              onChange={(e) => setDraft({ ...draft, instagramAccountId: e.target.value })}
-            />
-          </div>
-          <div className="field">
-            <label>Facebook Page ID</label>
-            <input
-              className="input mono"
-              placeholder="100000000000000"
-              value={draft.facebookPageId || ''}
-              onChange={(e) => setDraft({ ...draft, facebookPageId: e.target.value })}
-            />
-          </div>
-        </div>
-
-        <div className="alert alert-info" style={{ marginTop: 14 }}>
+        <div className="alert alert-info">
           <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
-            Instagram Graph API fotoğrafları herkese açık bir HTTPS URL&apos;sinden indirir. Yerel bilgisayardan canlı Instagram paylaşımı yapacaksanız Cloudflare Tunnel / ngrok URL&apos;sini yukarıdaki <strong>Public Base URL</strong> alanına yazın. Facebook Sayfası ise doğrudan dosya yüklediği için localhost üzerinden de çalışır.
+            API anahtarı veya harici sunucu gerekmez. Yukarıdaki butona tıklayıp açılan Chrome penceresinde Instagram hesabınıza <strong>bir kez</strong> giriş yapın; sonraki ilanlarınız 1080×1080 kapak kartı + diğer fotoğraflarla (tekli veya Carousel) otomatik paylaşılır.
           </div>
         </div>
-
-        {metaResult && (
-          <div
-            className={`alert ${metaResult.ok ? 'alert-success' : 'alert-danger'}`}
-            style={{ marginTop: 12 }}
-          >
-            <div>
-              <strong>{metaResult.message}</strong>
-              {metaResult.details?.facebookPage?.name && (
-                <div>Sayfa: {metaResult.details.facebookPage.name}</div>
-              )}
-              {metaResult.details?.instagramAccount?.username && (
-                <div>Instagram: @{metaResult.details.instagramAccount.username}</div>
-              )}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Facebook Groups */}

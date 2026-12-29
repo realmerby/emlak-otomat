@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { withBrowserPage, detectAuthOrCaptcha } from './browserSession.js';
+import { withBrowserPage, detectAuthOrCaptcha, captureDebugSnapshot } from './browserSession.js';
 import {
   UPLOADS_DIR,
   recordFacebookGroupPost,
@@ -437,9 +437,9 @@ async function simulateNaturalGroupArrival(page) {
 
 async function openComposer(page) {
   const candidates = [
-    page.getByRole('button', { name: /bir şeyler yaz|tartışma başlat|gönderi oluştur|write something|start discussion|create a post/i }).first(),
-    page.locator('div[role="button"]').filter({ hasText: /bir şeyler yaz|tartışma başlat|write something|start discussion/i }).first(),
-    page.locator('div[role="button"]').filter({ hasText: /fotoğraf\/video|photo\/video/i }).first(),
+    page.getByRole('button', { name: /bir şeyler yaz|tartışma başlat|gönderi oluştur|write something|start discussion|create a post|напишите что-нибудь/i }).first(),
+    page.locator('div[role="button"]').filter({ hasText: /bir şeyler yaz|tartışma başlat|write something|start discussion|напишите что-нибудь/i }).first(),
+    page.locator('div[role="button"]').filter({ hasText: /fotoğraf\/video|photo\/video|фото\/видео/i }).first(),
     page.getByText(/bir şeyler yaz\.\.\.|write something\.\.\.|herkese açık bir gönderi oluştur/i).first()
   ];
 
@@ -455,7 +455,92 @@ async function openComposer(page) {
       // try next selector
     }
   }
+
+  // Language-independent structural fallback:
+  // In Facebook groups, the composer pill is a wide rounded div[role="button"] near the top of [role="main"]
+  // sitting next to the logged-in user's profile avatar inside the same card.
+  const structuralHit = await page
+    .evaluate(() => {
+      const main = document.querySelector('[role="main"]') || document.body;
+      const buttons = Array.from(main.querySelectorAll('div[role="button"]'));
+      for (const btn of buttons) {
+        const r = btn.getBoundingClientRect();
+        if (r.width < 220 || r.height < 30 || r.height > 72) continue;
+        if (r.top < 80 || r.top > 780) continue;
+        const container = btn.parentElement?.parentElement;
+        if (!container) continue;
+        const hasAvatar = Boolean(container.querySelector('svg image, img[height="40"], img[width="40"], a[href*="/user/"], a[href*="/profile.php"]'));
+        const txt = (btn.innerText || '').trim();
+        if (hasAvatar && txt.length >= 3 && txt.length <= 80) {
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        }
+      }
+      return null;
+    })
+    .catch(() => null);
+
+  if (structuralHit) {
+    await page.mouse.move(structuralHit.x, structuralHit.y, { steps: 5 });
+    await humanPause(page, 300, 700);
+    await page.mouse.click(structuralHit.x, structuralHit.y);
+    return true;
+  }
+
   return false;
+}
+
+async function findFacebookPostButton(dialog) {
+  // 1. Turkish-safe normalized label search inside composer dialog (TR + EN + RU)
+  const labelHit = await dialog
+    .evaluate((dlg) => {
+      const norm = (s) =>
+        String(s || '')
+          .toLocaleLowerCase('tr-TR')
+          .replace(/\u0307/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+      const targetLabels = new Set(['paylaş', 'gönderi paylaş', 'gönder', 'post', 'publish', 'опубликовать']);
+      const candidates = dlg.querySelectorAll('div[role="button"], button');
+      for (const el of candidates) {
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        const raw = (el.innerText || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+        if (targetLabels.has(norm(raw))) {
+          return {
+            x: r.left + r.width / 2,
+            y: r.top + r.height / 2,
+            disabled: el.getAttribute('aria-disabled') === 'true' || Boolean(el.disabled),
+            via: 'label',
+            text: raw
+          };
+        }
+      }
+
+      // 2. Language-independent structural fallback: bottom-most wide submit button inside composer dialog
+      const dr = dlg.getBoundingClientRect();
+      let best = null;
+      for (const el of candidates) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 180 || r.height < 28 || r.height > 58) continue;
+        if (r.top < dr.bottom - 110 || r.bottom > dr.bottom + 4) continue;
+        const raw = (el.innerText || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+        if (!raw || raw.length > 32) continue;
+        if (!best || r.bottom > best.bottom) {
+          best = {
+            x: r.left + r.width / 2,
+            y: r.top + r.height / 2,
+            bottom: r.bottom,
+            disabled: el.getAttribute('aria-disabled') === 'true' || Boolean(el.disabled),
+            via: 'bottom-structural',
+            text: raw
+          };
+        }
+      }
+      return best;
+    })
+    .catch(() => null);
+
+  return labelHit;
 }
 
 async function findComposerDialog(page) {
@@ -692,27 +777,30 @@ export async function publishToFacebookGroups(listing, caption, imagePaths, sett
 
         const preRestrict = await detectFacebookRestriction(page);
         if (preRestrict.restricted) {
+          const snap = await captureDebugSnapshot(page, 'fb-restricted-pre', { groupName: group.name, reason: preRestrict.reason });
           keepOpen();
-          return { status: 'circuit_break', message: preRestrict.reason };
+          return { status: 'circuit_break', message: `${preRestrict.reason}${snap ? ` (Teşhis: ${snap})` : ''}` };
         }
 
         await ensureDiscussionTabIfBuySell(page, log, group.name);
 
         const opened = await openComposer(page);
         if (!opened) {
+          const snap = await captureDebugSnapshot(page, 'fb-no-composer', { groupName: group.name, url: group.url });
           keepOpen();
           return {
             status: 'error',
-            message: `"${group.name}" grubunda paylaşım kutusu bulunamadı. Gruba üye olduğunuzdan ve paylaşım izniniz olduğundan emin olun.`
+            message: `"${group.name}" grubunda paylaşım kutusu bulunamadı. Gruba üye olduğunuzdan ve paylaşım izniniz olduğundan emin olun.${snap ? ` (Teşhis: ${snap})` : ''}`
           };
         }
 
         const dialog = await findComposerDialog(page);
         if (!dialog) {
+          const snap = await captureDebugSnapshot(page, 'fb-no-dialog', { groupName: group.name });
           keepOpen();
           return {
             status: 'error',
-            message: `"${group.name}" grubunda gönderi penceresi açılamadı. Chrome sekmesini kontrol edin.`
+            message: `"${group.name}" grubunda gönderi penceresi açılamadı. Chrome sekmesini kontrol edin.${snap ? ` (Teşhis: ${snap})` : ''}`
           };
         }
         await humanPause(page, 800, 1500);
@@ -742,36 +830,43 @@ export async function publishToFacebookGroups(listing, caption, imagePaths, sett
         }
 
         log('info', `"${group.name}": Paylaş butonu kontrol ediliyor...`);
-        const postBtn = dialog
-          .getByRole('button', { name: /^(paylaş|gönderi paylaş|post|gönder|publish)$/i })
-          .first();
-
         try {
-          await postBtn.waitFor({ state: 'visible', timeout: 10000 });
-
           const enableDeadline = Date.now() + 15000;
-          let isDisabled = true;
+          let postBtnHit = null;
+
           while (Date.now() < enableDeadline) {
-            const ariaDisabled = await postBtn.getAttribute('aria-disabled');
-            const domDisabled = await postBtn.isDisabled().catch(() => false);
-            if (ariaDisabled !== 'true' && !domDisabled) {
-              isDisabled = false;
+            const candidate = await findFacebookPostButton(dialog);
+            if (candidate && !candidate.disabled) {
+              postBtnHit = candidate;
               break;
             }
+            if (candidate) postBtnHit = candidate;
             await page.waitForTimeout(700);
           }
 
-          if (isDisabled) {
+          if (!postBtnHit) {
+            const snap = await captureDebugSnapshot(page, 'fb-no-post-btn', { groupName: group.name });
             keepOpen();
             return {
               status: 'ready_for_review',
-              message: `"${group.name}" grubunda Paylaş butonu aktif olmadı (görsel yükleniyor olabilir). Chrome sekmesinden tamamlayın.`
+              message: `"${group.name}" grubunda metin ve görseller hazırlandı ancak Paylaş butonu bulunamadı. Chrome sekmesinden onaylayın.${snap ? ` (Teşhis: ${snap})` : ''}`
+            };
+          }
+
+          if (postBtnHit.disabled) {
+            const snap = await captureDebugSnapshot(page, 'fb-post-btn-disabled', { groupName: group.name });
+            keepOpen();
+            return {
+              status: 'ready_for_review',
+              message: `"${group.name}" grubunda Paylaş butonu aktif olmadı (görsel yükleniyor olabilir). Chrome sekmesinden tamamlayın.${snap ? ` (Teşhis: ${snap})` : ''}`
             };
           }
 
           // Natural review pause before hitting Paylaş
           await humanPause(page, 1800, 3600);
-          await postBtn.click();
+          await page.mouse.move(postBtnHit.x, postBtnHit.y, { steps: 5 });
+          await humanPause(page, 200, 450);
+          await page.mouse.click(postBtnHit.x, postBtnHit.y);
 
           const closed = await dialog
             .waitFor({ state: 'hidden', timeout: 22000 })
@@ -783,8 +878,9 @@ export async function publishToFacebookGroups(listing, caption, imagePaths, sett
           // Circuit breaker check immediately after posting
           const postRestrict = await detectFacebookRestriction(page);
           if (postRestrict.restricted) {
+            const snap = await captureDebugSnapshot(page, 'fb-restricted-post', { groupName: group.name, reason: postRestrict.reason });
             keepOpen();
-            return { status: 'circuit_break', message: postRestrict.reason };
+            return { status: 'circuit_break', message: `${postRestrict.reason}${snap ? ` (Teşhis: ${snap})` : ''}` };
           }
 
           const bodySnippet = await page
@@ -806,16 +902,18 @@ export async function publishToFacebookGroups(listing, caption, imagePaths, sett
             };
           }
 
+          const snap = await captureDebugSnapshot(page, 'fb-post-unconfirmed', { groupName: group.name });
           keepOpen();
           return {
             status: 'ready_for_review',
-            message: `"${group.name}" grubunda Paylaş tıklandı ancak pencere kapanmadı. Chrome sekmesinden doğrulayın.`
+            message: `"${group.name}" grubunda Paylaş tıklandı ancak pencere kapanmadı. Chrome sekmesinden doğrulayın.${snap ? ` (Teşhis: ${snap})` : ''}`
           };
         } catch {
+          const snap = await captureDebugSnapshot(page, 'fb-post-exception', { groupName: group.name });
           keepOpen();
           return {
             status: 'ready_for_review',
-            message: `"${group.name}" grubunda metin ve görseller hazırlandı ancak Paylaş butonu doğrulanamadı. Chrome sekmesinden onaylayın.`
+            message: `"${group.name}" grubunda metin ve görseller hazırlandı ancak Paylaş butonu doğrulanamadı. Chrome sekmesinden onaylayın.${snap ? ` (Teşhis: ${snap})` : ''}`
           };
         }
       } finally {

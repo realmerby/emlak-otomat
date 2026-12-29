@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { withBrowserPage, detectAuthOrCaptcha } from './browserSession.js';
+import { withBrowserPage, detectAuthOrCaptcha, captureDebugSnapshot } from './browserSession.js';
 
 function normalizeTr(value) {
   return String(value || '')
@@ -245,10 +245,19 @@ async function selectByValueOrText(page, selector, preferredValue, fallbackText)
   const el = page.locator(selector).first();
   if ((await el.count()) === 0) return false;
 
+  const fireChange = async () => {
+    await el
+      .evaluate((node) => {
+        node.dispatchEvent(new Event('change', { bubbles: true }));
+        if (window.jQuery) window.jQuery(node).trigger('change');
+      })
+      .catch(() => {});
+  };
+
   if (preferredValue !== null && preferredValue !== undefined && preferredValue !== '') {
     try {
       await el.selectOption(String(preferredValue), { timeout: 3000 });
-      await triggerChange(page, selector);
+      await fireChange();
       return true;
     } catch {
       // fall through to text match
@@ -256,11 +265,12 @@ async function selectByValueOrText(page, selector, preferredValue, fallbackText)
   }
 
   if (fallbackText) {
-    const matchedValue = await page.evaluate(
-      ({ sel, text }) => {
+    const matchedValue = await el
+      .evaluate((select, text) => {
         const norm = (s) =>
           String(s || '')
             .toLocaleLowerCase('tr-TR')
+            .replace(/\u0307/g, '')
             .replace(/ğ/g, 'g')
             .replace(/ü/g, 'u')
             .replace(/ş/g, 's')
@@ -269,8 +279,7 @@ async function selectByValueOrText(page, selector, preferredValue, fallbackText)
             .replace(/ç/g, 'c')
             .replace(/\s+/g, ' ')
             .trim();
-        const select = document.querySelector(sel);
-        if (!select) return null;
+        if (!select || !select.options) return null;
         const target = norm(text);
         if (!target) return null;
         const exact = Array.from(select.options).find((o) => o.value && norm(o.textContent) === target);
@@ -279,18 +288,25 @@ async function selectByValueOrText(page, selector, preferredValue, fallbackText)
           (o) => o.value && (norm(o.textContent).includes(target) || target.includes(norm(o.textContent)))
         );
         return partial ? partial.value : null;
-      },
-      { sel: selector, text: fallbackText }
-    );
+      }, fallbackText)
+      .catch(() => null);
 
     if (matchedValue) {
       await el.selectOption(matchedValue, { timeout: 3000 });
-      await triggerChange(page, selector);
+      await fireChange();
       return true;
     }
   }
 
   return false;
+}
+
+async function fillInputWithFallback(page, selector, value) {
+  const el = page.locator(selector).first();
+  if ((await el.count()) === 0) return false;
+  if (!(await el.isVisible().catch(() => false))) return false;
+  await el.fill(String(value));
+  return true;
 }
 
 async function setWysihtml5(page, textareaSelector, rawText) {
@@ -345,16 +361,17 @@ export async function publishTo101EvlerBrowser(listing, caption, imagePaths, set
     }
 
     const formReady = await page
-      .locator('#propertyPrice, #propertyName_TR')
+      .locator('#propertyPrice, #propertyName_TR, input[name*="price" i], input[name*="propertyName" i]')
       .first()
       .waitFor({ state: 'visible', timeout: 10000 })
       .then(() => true)
       .catch(() => false);
 
     if (!formReady) {
+      const snap = await captureDebugSnapshot(page, '101evler-form-not-ready');
       keepOpen();
       const msg = '101evler Adım 2 formu algılanamadı. Lütfen açık Chrome sekmesinde giriş yaptığınızdan emin olun.';
-      log('warn', msg);
+      log('warn', `${msg}${snap ? ` (Teşhis: ${snap})` : ''}`);
       return {
         status: 'needs_login',
         summary: msg,
@@ -389,7 +406,7 @@ export async function publishTo101EvlerBrowser(listing, caption, imagePaths, set
 
     // 2. Property subtype (#ptype)
     const ptypeVal = mapPropertySubType(listing.propertyType);
-    if (await selectByValueOrText(page, '#ptype', ptypeVal, listing.propertyType)) {
+    if (await selectByValueOrText(page, '#ptype, select[name="ptype"], select[name*="property_type" i]', ptypeVal, listing.propertyType)) {
       await page.waitForTimeout(300);
       filled.push(`Emlak Tipi (${listing.propertyType})`);
     } else {
@@ -398,12 +415,15 @@ export async function publishTo101EvlerBrowser(listing, caption, imagePaths, set
 
     // 3. Price (#propertyPrice) & Currency (#currency)
     if (listing.price) {
-      await page.locator('#propertyPrice').fill(String(Math.round(Number(listing.price))));
-      filled.push(`Fiyat (${listing.price})`);
+      if (await fillInputWithFallback(page, '#propertyPrice, input[name*="price" i]', Math.round(Number(listing.price)))) {
+        filled.push(`Fiyat (${listing.price})`);
+      } else {
+        skipped.push('Fiyat');
+      }
     } else {
       skipped.push('Fiyat');
     }
-    if (await selectByValueOrText(page, '#currency', mapCurrencyValue(listing.currency), listing.currency)) {
+    if (await selectByValueOrText(page, '#currency, select[name="currency"]', mapCurrencyValue(listing.currency), listing.currency)) {
       filled.push(`Para Birimi (${listing.currency})`);
     }
 
@@ -560,8 +580,11 @@ export async function publishTo101EvlerBrowser(listing, caption, imagePaths, set
 
     // 16. Turkish Title & Description
     if (listing.title) {
-      await page.locator('#propertyName_TR').fill(String(listing.title));
-      filled.push('Başlık (TR)');
+      if (await fillInputWithFallback(page, '#propertyName_TR, input[name*="propertyName" i], input[name*="title_tr" i]', listing.title)) {
+        filled.push('Başlık (TR)');
+      } else {
+        skipped.push('Başlık (TR)');
+      }
     } else {
       skipped.push('Başlık (TR)');
     }
@@ -647,10 +670,11 @@ export async function publishTo101EvlerBrowser(listing, caption, imagePaths, set
 
     const submitBtn = page.locator('button#b-submit').first();
     if ((await submitBtn.count()) === 0) {
+      const snap = await captureDebugSnapshot(page, '101evler-no-submit-btn');
       keepOpen();
       return {
         status: 'ready_for_review',
-        summary: `Adım 2 dolduruldu (${filled.length} alan) ancak "Kaydet ve Sonraki" butonu bulunamadı.`,
+        summary: `Adım 2 dolduruldu (${filled.length} alan) ancak "Kaydet ve Sonraki" butonu bulunamadı.${snap ? ` (Teşhis: ${snap})` : ''}`,
         externalUrl: page.url()
       };
     }
@@ -676,11 +700,12 @@ export async function publishTo101EvlerBrowser(listing, caption, imagePaths, set
         })
         .catch(() => '');
 
+      const snap = await captureDebugSnapshot(page, '101evler-step2-validation', { validationHint });
       keepOpen();
       const msg = validationHint
         ? `Adım 2 kaydedilemedi (eksik/hatalı alan): ${validationHint}`
         : 'Adım 2 gönderildi ancak Adım 3 (Fotoğraflar) sayfasına geçiş doğrulanamadı. Chrome sekmesini kontrol edin.';
-      log('warn', msg);
+      log('warn', `${msg}${snap ? ` (Teşhis: ${snap})` : ''}`);
       return {
         status: 'ready_for_review',
         summary: msg,
@@ -813,8 +838,9 @@ export async function publishTo101EvlerBrowser(listing, caption, imagePaths, set
           .evaluate((node) => (node.value || node.textContent || '').replace(/\s+/g, ' ').trim())
           .catch(() => '');
         if (!label) continue;
-        if (PAYMENT_BLOCK_RE.test(label)) continue;
-        if (regex.test(label)) {
+        const lowerLabel = label.toLocaleLowerCase('tr-TR').replace(/\u0307/g, '');
+        if (PAYMENT_BLOCK_RE.test(lowerLabel)) continue;
+        if (regex.test(lowerLabel)) {
           await el.scrollIntoViewIfNeeded().catch(() => {});
           await el.click().catch(() => {});
           return label;
@@ -848,10 +874,11 @@ export async function publishTo101EvlerBrowser(listing, caption, imagePaths, set
     }
 
     if (!step3Clicked) {
+      const snap = await captureDebugSnapshot(page, '101evler-step3-no-next');
       keepOpen();
       return {
         status: 'ready_for_review',
-        summary: `Adım 2 kaydedildi ve ${uploadableImages.length} fotoğraf Adım 3'e gönderildi. "Kaydet ve Sonraki" butonuna basıp tamamlayın.`,
+        summary: `Adım 2 kaydedildi ve ${uploadableImages.length} fotoğraf Adım 3'e gönderildi. "Kaydet ve Sonraki" butonuna basıp tamamlayın.${snap ? ` (Teşhis: ${snap})` : ''}`,
         externalUrl: page.url()
       };
     }
@@ -936,9 +963,10 @@ export async function publishTo101EvlerBrowser(listing, caption, imagePaths, set
         continue;
       }
 
+      const snap = await captureDebugSnapshot(page, '101evler-stage-pause', { stageName });
       keepOpen();
       const pauseMsg = `${stageName} ekranında güvenli geçiş butonu bulunamadı (ücretli doping/satın alma butonlarına güvenlik gereği tıklanmadı). Açık Chrome sekmesinden tamamlayın.`;
-      log('warn', pauseMsg);
+      log('warn', `${pauseMsg}${snap ? ` (Teşhis: ${snap})` : ''}`);
       return {
         status: 'ready_for_review',
         summary: pauseMsg,

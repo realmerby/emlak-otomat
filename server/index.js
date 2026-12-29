@@ -20,7 +20,6 @@ import {
   getJobById
 } from './store.js';
 import { build101EvlerXml } from './xmlFeed.js';
-import { testMetaConnection } from './connectors/metaGraph.js';
 import { openLoginWindow } from './connectors/browserSession.js';
 import { syncFacebookJoinedGroups } from './connectors/facebookGroups.js';
 import { startPublishJob, subscribeJob } from './publisher.js';
@@ -78,28 +77,25 @@ export function createApp() {
     res.json(updated);
   });
 
-  // Meta connection test
-  app.post('/api/integrations/meta/test', async (req, res) => {
-    const current = getSettings();
-    const merged = req.body && Object.keys(req.body).length > 0 ? { ...current, ...req.body } : current;
-    const result = await testMetaConnection(merged);
-    res.json(result);
-  });
-
   // Open persistent Chrome login window
   app.post('/api/integrations/browser/login', async (req, res) => {
     const target = req.body?.target;
-    const settings = getSettings();
     try {
       if (target === 'facebook') {
         const result = await openLoginWindow('https://www.facebook.com/', 'Facebook');
+        return res.json(result);
+      }
+      if (target === 'instagram') {
+        const result = await openLoginWindow('https://www.instagram.com/', 'Instagram');
         return res.json(result);
       }
       if (target === '101evler') {
         const result = await openLoginWindow('https://www.101evler.com/', '101evler');
         return res.json(result);
       }
-      return res.status(400).json({ ok: false, message: 'Geçersiz oturum hedefi (facebook veya 101evler olmalı).' });
+      return res
+        .status(400)
+        .json({ ok: false, message: 'Geçersiz oturum hedefi (facebook, instagram veya 101evler olmalı).' });
     } catch (err) {
       return res.status(500).json({
         ok: false,

@@ -7,7 +7,6 @@ import {
   Send,
   Globe,
   Instagram,
-  Share2,
   Users,
   Chrome,
   FlaskConical,
@@ -68,19 +67,11 @@ export const CHANNEL_META = [
   },
   {
     id: 'instagram',
-    label: 'Instagram (Graph API)',
-    sub: 'Tekli veya çoklu carousel gönderisi paylaşır',
+    label: 'Instagram (Chrome)',
+    sub: 'Kalıcı Chrome ile tekli veya çoklu (Carousel) paylaşır',
     icon: Instagram,
     bg: 'rgba(236, 72, 153, 0.16)',
     color: '#f472b6'
-  },
-  {
-    id: 'facebook_page',
-    label: 'Facebook Sayfası (Graph API)',
-    sub: 'Resmi API ile doğrudan ofis sayfasında yayınlar',
-    icon: Share2,
-    bg: 'rgba(59, 130, 246, 0.18)',
-    color: '#60a5fa'
   },
   {
     id: 'facebook_groups',
@@ -148,7 +139,6 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
     '101evler_xml',
     '101evler_browser',
     'instagram',
-    'facebook_page',
     'facebook_groups'
   ]);
   const [selectedFbGroupIds, setSelectedFbGroupIds] = useState([]);
@@ -486,6 +476,14 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
     }
     if (selectedChannels.length === 0) {
       notify('Lütfen en az 1 paylaşım kanalı seçin.', 'error');
+      return;
+    }
+    if (
+      mode === 'live' &&
+      selectedChannels.includes('instagram') &&
+      photos.length === 0
+    ) {
+      notify('Instagram paylaşımı için en az 1 fotoğraf eklemelisiniz.', 'error');
       return;
     }
     if (
@@ -1303,7 +1301,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 <div className="alert alert-warn">
                   <Info size={16} style={{ flexShrink: 0, marginTop: 2 }} />
                   <div>
-                    <strong>Canlı Mod aktif:</strong> Meta API anahtarları ile Instagram/Sayfa paylaşılır. Facebook Grupları ve 101evler için <strong>kalıcı Chrome penceresi</strong> açılır.
+                    <strong>Canlı Mod aktif:</strong> 101evler, Instagram ve Facebook Grupları için <strong>kalıcı Chrome penceresi</strong> üzerinden otomatik paylaşım yapılır.
                   </div>
                 </div>
               ) : (

@@ -9,11 +9,12 @@ const __dirname = path.dirname(__filename);
 export const ROOT_DIR = path.resolve(__dirname, '..');
 export const DATA_DIR = path.join(ROOT_DIR, 'data');
 export const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
+export const DEBUG_DIR = path.join(DATA_DIR, 'debug');
 export const CHROME_PROFILE_DIR = path.join(DATA_DIR, 'chrome-profile');
 export const DB_PATH = path.join(DATA_DIR, 'db.json');
 
 export function ensureDirectories() {
-  for (const dir of [DATA_DIR, UPLOADS_DIR, CHROME_PROFILE_DIR]) {
+  for (const dir of [DATA_DIR, UPLOADS_DIR, DEBUG_DIR, CHROME_PROFILE_DIR]) {
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
@@ -27,9 +28,6 @@ export function createDefaultState() {
       agentName: '',
       phone: '+90 533 000 00 00',
       publicBaseUrl: 'http://localhost:3456',
-      metaAccessToken: '',
-      instagramAccountId: '',
-      facebookPageId: '',
       evler101PostUrl: 'https://www.101evler.com/hesabim/ilan-ver/adim1',
       groupDelaySeconds: 15,
       facebookSafetyProfile: 'safe',
@@ -116,9 +114,6 @@ export function updateSettings(partial = {}) {
   if (typeof partial.publicBaseUrl === 'string') {
     next.publicBaseUrl = partial.publicBaseUrl.trim().replace(/\/+$/, '') || 'http://localhost:3456';
   }
-  if (typeof partial.metaAccessToken === 'string') next.metaAccessToken = partial.metaAccessToken.trim();
-  if (typeof partial.instagramAccountId === 'string') next.instagramAccountId = partial.instagramAccountId.trim();
-  if (typeof partial.facebookPageId === 'string') next.facebookPageId = partial.facebookPageId.trim();
   if (typeof partial.evler101PostUrl === 'string') {
     next.evler101PostUrl = partial.evler101PostUrl.trim() || 'https://www.101evler.com/hesabim/ilan-ver/adim1';
   }

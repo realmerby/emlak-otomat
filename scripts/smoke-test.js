@@ -103,8 +103,8 @@ async function run() {
     assert.equal(typeof safetyStats.maxDailyPosts, 'number');
     console.log('✓ GET /api/integrations/facebook/safety-stats OK');
 
-    // 6. Trigger publish job in simulation mode across all 5 channels
-    const channels = ['101evler_xml', '101evler_browser', 'instagram', 'facebook_page', 'facebook_groups'];
+    // 6. Trigger publish job in simulation mode across all 4 active channels
+    const channels = ['101evler_xml', '101evler_browser', 'instagram', 'facebook_groups'];
     const pubRes = await fetch(`${baseUrl}/api/listings/${createdListingId}/publish`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -138,7 +138,7 @@ async function run() {
         `Kanal ${ch} başarılı olmalı (mevcut: ${st})`
       );
     }
-    console.log('✓ POST /api/listings/:id/publish (5 kanal simülasyon) OK');
+    console.log('✓ POST /api/listings/:id/publish (4 kanal simülasyon) OK');
 
     // 7. Static SPA serving check
     const htmlRes = await fetch(`${baseUrl}/`);
