@@ -155,6 +155,7 @@ export default function App() {
         {tab === 'studio' && (
           <ListingStudio
             settings={settings}
+            onSettingsUpdated={setSettings}
             onPublished={handlePublished}
             notify={notify}
           />

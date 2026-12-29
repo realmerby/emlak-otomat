@@ -10,6 +10,7 @@ import {
   ensureDirectories,
   getSettings,
   updateSettings,
+  mergeSyncedFacebookGroups,
   getListings,
   getListingById,
   addListing,
@@ -20,6 +21,7 @@ import {
 import { build101EvlerXml } from './xmlFeed.js';
 import { testMetaConnection } from './connectors/metaGraph.js';
 import { openLoginWindow } from './connectors/browserSession.js';
+import { syncFacebookJoinedGroups } from './connectors/facebookGroups.js';
 import { startPublishJob, subscribeJob } from './publisher.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -105,6 +107,32 @@ export function createApp() {
     }
   });
 
+  // Sync user's joined Facebook groups via persistent Chrome session
+  app.post('/api/integrations/facebook/groups/sync', async (_req, res) => {
+    try {
+      const result = await syncFacebookJoinedGroups();
+      if (!result.ok) {
+        return res.json(result);
+      }
+      const merged = mergeSyncedFacebookGroups(result.groups);
+      return res.json({
+        ok: true,
+        needsLogin: false,
+        message: `${result.groups.length} Facebook grubu bulundu (${merged.addedCount} yeni eklendi, toplam ${merged.totalCount} grup).`,
+        groups: merged.groups,
+        addedCount: merged.addedCount,
+        totalCount: merged.totalCount,
+        settings: merged.settings
+      });
+    } catch (err) {
+      return res.status(500).json({
+        ok: false,
+        needsLogin: false,
+        message: `Facebook grupları çekilemedi: ${err.message}`
+      });
+    }
+  });
+
   // Listings
   app.get('/api/listings', (_req, res) => {
     res.json(getListings());
@@ -162,8 +190,23 @@ export function createApp() {
       return res.status(404).json({ error: 'İlan bulunamadı.' });
     }
 
-    const { channels, mode = 'simulation', autoSubmit = true } = req.body || {};
-    const job = startPublishJob({ listing, channels, mode, autoSubmit });
+    const {
+      channels,
+      mode = 'simulation',
+      autoSubmit = true,
+      facebookGroupIds = null,
+      varyFacebookText = true,
+      facebookGroupCaptions = null
+    } = req.body || {};
+    const job = startPublishJob({
+      listing,
+      channels,
+      mode,
+      autoSubmit,
+      facebookGroupIds,
+      varyFacebookText,
+      facebookGroupCaptions
+    });
     return res.status(202).json(job);
   });
 

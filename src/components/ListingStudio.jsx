@@ -17,9 +17,15 @@ import {
   Wand2,
   ChevronDown,
   ChevronUp,
-  Video
+  Video,
+  Check,
+  Search
 } from 'lucide-react';
-import { generateCaptions, formatPrice } from '../utils/captionGenerator.js';
+import {
+  generateCaptions,
+  generateFacebookGroupCaption,
+  formatPrice
+} from '../utils/captionGenerator.js';
 import { createBrandedSocialCard } from '../utils/socialCardCanvas.js';
 import {
   MAIN_CATEGORIES,
@@ -125,7 +131,7 @@ const DEFAULT_FORM = {
   tour360: ''
 };
 
-export default function ListingStudio({ settings, onPublished, notify }) {
+export default function ListingStudio({ settings, onSettingsUpdated, onPublished, notify }) {
   const [form, setForm] = useState(DEFAULT_FORM);
   const [photos, setPhotos] = useState([]);
   const [coverIdx, setCoverIdx] = useState(0);
@@ -143,12 +149,94 @@ export default function ListingStudio({ settings, onPublished, notify }) {
     'facebook_page',
     'facebook_groups'
   ]);
+  const [selectedFbGroupIds, setSelectedFbGroupIds] = useState([]);
+  const [fbGroupSearch, setFbGroupSearch] = useState('');
+  const [syncingFbGroups, setSyncingFbGroups] = useState(false);
+  const [openingFbLogin, setOpeningFbLogin] = useState(false);
+  const [varyFacebookText, setVaryFacebookText] = useState(true);
+  const [previewFbGroupId, setPreviewFbGroupId] = useState(null);
+  const [customGroupCaptions, setCustomGroupCaptions] = useState({});
+
   const [mode, setMode] = useState('simulation');
   const [autoSubmit, setAutoSubmit] = useState(true);
   const [dragging, setDragging] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const fileInputRef = useRef(null);
+  const didInitGroupsRef = useRef(false);
+
+  const realFacebookGroups = useMemo(
+    () =>
+      (settings.facebookGroups || []).filter(
+        (g) => g && g.url && !g.url.includes('ornek-')
+      ),
+    [settings.facebookGroups]
+  );
+
+  const filteredFacebookGroups = useMemo(() => {
+    const q = fbGroupSearch.trim().toLocaleLowerCase('tr-TR');
+    if (!q) return realFacebookGroups;
+    return realFacebookGroups.filter(
+      (g) =>
+        (g.name || '').toLocaleLowerCase('tr-TR').includes(q) ||
+        (g.url || '').toLocaleLowerCase('tr-TR').includes(q)
+    );
+  }, [realFacebookGroups, fbGroupSearch]);
+
+  const selectedFacebookGroups = useMemo(() => {
+    const idOrder = new Map(selectedFbGroupIds.map((id, idx) => [id, idx]));
+    return realFacebookGroups
+      .filter((g) => idOrder.has(g.id))
+      .sort((a, b) => idOrder.get(a.id) - idOrder.get(b.id));
+  }, [realFacebookGroups, selectedFbGroupIds]);
+
+  useEffect(() => {
+    if (!didInitGroupsRef.current && realFacebookGroups.length > 0) {
+      didInitGroupsRef.current = true;
+      const preEnabled = realFacebookGroups.filter((g) => g.enabled).map((g) => g.id);
+      if (preEnabled.length > 0) {
+        setSelectedFbGroupIds(preEnabled);
+      }
+    } else if (realFacebookGroups.length > 0) {
+      const validIds = new Set(realFacebookGroups.map((g) => g.id));
+      setSelectedFbGroupIds((prev) => prev.filter((id) => validIds.has(id)));
+    }
+  }, [realFacebookGroups]);
+
+  useEffect(() => {
+    if (selectedFacebookGroups.length === 0) {
+      setPreviewFbGroupId(null);
+    } else if (!selectedFacebookGroups.some((g) => g.id === previewFbGroupId)) {
+      setPreviewFbGroupId(selectedFacebookGroups[0].id);
+    }
+  }, [selectedFacebookGroups, previewFbGroupId]);
+
+  const perGroupGeneratedCaptions = useMemo(() => {
+    const map = {};
+    selectedFacebookGroups.forEach((group, idx) => {
+      const generated = generateFacebookGroupCaption(form, settings, idx, {
+        customBase: captionsDirty ? captions.facebook : '',
+        varyCustom: varyFacebookText
+      });
+      map[group.id] = generated;
+    });
+    return map;
+  }, [selectedFacebookGroups, form, settings, captionsDirty, captions.facebook, varyFacebookText]);
+
+  const activePreviewGroup = useMemo(
+    () => selectedFacebookGroups.find((g) => g.id === previewFbGroupId) || selectedFacebookGroups[0] || null,
+    [selectedFacebookGroups, previewFbGroupId]
+  );
+
+  const activeFacebookDisplayText = useMemo(() => {
+    if (varyFacebookText && activePreviewGroup) {
+      if (typeof customGroupCaptions[activePreviewGroup.id] === 'string') {
+        return customGroupCaptions[activePreviewGroup.id];
+      }
+      return perGroupGeneratedCaptions[activePreviewGroup.id]?.text || captions.facebook || '';
+    }
+    return captions.facebook || '';
+  }, [varyFacebookText, activePreviewGroup, customGroupCaptions, perGroupGeneratedCaptions, captions.facebook]);
 
   const availablePropertyTypes =
     PROPERTY_TYPES_BY_CATEGORY[form.mainCategory] || PROPERTY_TYPES_BY_CATEGORY.Konut;
@@ -254,6 +342,57 @@ export default function ListingStudio({ settings, onPublished, notify }) {
     );
   }
 
+  function toggleFbGroup(groupId) {
+    setSelectedFbGroupIds((prev) =>
+      prev.includes(groupId) ? prev.filter((id) => id !== groupId) : [...prev, groupId]
+    );
+  }
+
+  function selectAllFilteredGroups() {
+    const filteredIds = filteredFacebookGroups.map((g) => g.id);
+    setSelectedFbGroupIds((prev) => Array.from(new Set([...prev, ...filteredIds])));
+  }
+
+  function clearSelectedGroups() {
+    setSelectedFbGroupIds([]);
+  }
+
+  async function handleSyncFacebookGroups() {
+    setSyncingFbGroups(true);
+    try {
+      const res = await fetch('/api/integrations/facebook/groups/sync', { method: 'POST' });
+      const data = await res.json();
+      if (data.ok && data.settings) {
+        onSettingsUpdated?.(data.settings);
+        notify(data.message);
+      } else {
+        notify(data.message || 'Facebook grupları çekilemedi.', 'error');
+      }
+    } catch (err) {
+      notify(err.message, 'error');
+    } finally {
+      setSyncingFbGroups(false);
+    }
+  }
+
+  async function handleOpenFacebookLogin() {
+    setOpeningFbLogin(true);
+    try {
+      const res = await fetch('/api/integrations/browser/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target: 'facebook' })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.message || 'Chrome açılamadı.');
+      notify(data.message);
+    } catch (err) {
+      notify(err.message, 'error');
+    } finally {
+      setOpeningFbLogin(false);
+    }
+  }
+
   function fillDemoListing() {
     setForm({
       ...DEFAULT_FORM,
@@ -303,7 +442,8 @@ export default function ListingStudio({ settings, onPublished, notify }) {
   function regenerateCaptions() {
     setCaptions(generateCaptions(form, settings));
     setCaptionsDirty(false);
-    notify('Tüm platform metinleri yenilendi.');
+    setCustomGroupCaptions({});
+    notify('Tüm platform ve grup metinleri yenilendi.');
   }
 
   async function handleSubmit(e) {
@@ -314,6 +454,14 @@ export default function ListingStudio({ settings, onPublished, notify }) {
     }
     if (selectedChannels.length === 0) {
       notify('Lütfen en az 1 paylaşım kanalı seçin.', 'error');
+      return;
+    }
+    if (
+      mode === 'live' &&
+      selectedChannels.includes('facebook_groups') &&
+      selectedFbGroupIds.length === 0
+    ) {
+      notify('Facebook Grupları seçili — lütfen paylaşılacak en az 1 grup seçin.', 'error');
       return;
     }
 
@@ -352,13 +500,30 @@ export default function ListingStudio({ settings, onPublished, notify }) {
         throw new Error(savedListing.error || 'İlan kaydedilemedi.');
       }
 
+      const resolvedGroupCaptions = {};
+      if (selectedChannels.includes('facebook_groups') && selectedFacebookGroups.length > 0) {
+        for (const grp of selectedFacebookGroups) {
+          if (varyFacebookText) {
+            resolvedGroupCaptions[grp.id] =
+              typeof customGroupCaptions[grp.id] === 'string' && customGroupCaptions[grp.id].trim()
+                ? customGroupCaptions[grp.id].trim()
+                : perGroupGeneratedCaptions[grp.id]?.text || captions.facebook || '';
+          } else {
+            resolvedGroupCaptions[grp.id] = captions.facebook || '';
+          }
+        }
+      }
+
       const pubRes = await fetch(`/api/listings/${savedListing.id}/publish`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           channels: selectedChannels,
           mode,
-          autoSubmit
+          autoSubmit,
+          facebookGroupIds: selectedFbGroupIds,
+          varyFacebookText,
+          facebookGroupCaptions: resolvedGroupCaptions
         })
       });
       const job = await pubRes.json();
@@ -1022,13 +1187,54 @@ export default function ListingStudio({ settings, onPublished, notify }) {
               </button>
             </div>
 
+            {captionTab === 'facebook' && varyFacebookText && selectedFacebookGroups.length > 0 && (
+              <div className="variation-box">
+                <div className="row-between" style={{ marginBottom: 8 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: '#fcd34d' }}>
+                    Grup Bazlı Otomatik Metinler ({selectedFacebookGroups.length} grup — AI&apos;sız)
+                  </span>
+                  {activePreviewGroup && perGroupGeneratedCaptions[activePreviewGroup.id] && (
+                    <span className="badge badge-muted" style={{ fontSize: 10.5 }}>
+                      Stil: {perGroupGeneratedCaptions[activePreviewGroup.id].styleLabel}
+                    </span>
+                  )}
+                </div>
+                <div className="chip-list">
+                  {selectedFacebookGroups.map((grp, idx) => {
+                    const isActive = activePreviewGroup?.id === grp.id;
+                    return (
+                      <button
+                        key={grp.id}
+                        type="button"
+                        className={`chip ${isActive ? 'selected' : ''}`}
+                        onClick={() => setPreviewFbGroupId(grp.id)}
+                      >
+                        #{idx + 1} {grp.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <textarea
               className="textarea"
-              style={{ minHeight: 165, fontSize: 13 }}
-              value={captions[captionTab] || ''}
+              style={{ minHeight: 175, fontSize: 13 }}
+              value={
+                captionTab === 'facebook'
+                  ? activeFacebookDisplayText
+                  : captions[captionTab] || ''
+              }
               onChange={(e) => {
-                setCaptionsDirty(true);
-                setCaptions((prev) => ({ ...prev, [captionTab]: e.target.value }));
+                if (captionTab === 'facebook' && varyFacebookText && activePreviewGroup) {
+                  setCustomGroupCaptions((prev) => ({
+                    ...prev,
+                    [activePreviewGroup.id]: e.target.value
+                  }));
+                } else {
+                  setCaptionsDirty(true);
+                  setCaptions((prev) => ({ ...prev, [captionTab]: e.target.value }));
+                }
               }}
             />
           </div>
@@ -1103,6 +1309,146 @@ export default function ListingStudio({ settings, onPublished, notify }) {
                 })}
               </div>
 
+              {selectedChannels.includes('facebook_groups') && (
+                <div className="fb-picker-box">
+                  <div className="row-between" style={{ marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                      <Users size={15} color="#fbbf24" />
+                      <strong style={{ fontSize: 13 }}>Paylaşılacak Facebook Grupları</strong>
+                      <span className="badge badge-warn" style={{ fontSize: 10.5 }}>
+                        {selectedFbGroupIds.length} / {realFacebookGroups.length} seçili
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={syncingFbGroups}
+                      onClick={handleSyncFacebookGroups}
+                    >
+                      <RefreshCw size={12} className={syncingFbGroups ? 'spin' : ''} />
+                      {syncingFbGroups ? 'Getiriliyor...' : 'Gruplarımı Getir'}
+                    </button>
+                  </div>
+
+                  {realFacebookGroups.length === 0 ? (
+                    <div className="fb-picker-empty">
+                      <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 10 }}>
+                        Henüz çekilmiş Facebook grubunuz yok. Önce Chrome&apos;da Facebook hesabınıza giriş yapıp üye olduğunuz grupları otomatik getirin.
+                      </div>
+                      <div className="row-gap" style={{ justifyContent: 'center' }}>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          disabled={syncingFbGroups}
+                          onClick={handleSyncFacebookGroups}
+                        >
+                          <RefreshCw size={13} className={syncingFbGroups ? 'spin' : ''} />
+                          {syncingFbGroups ? 'Gruplar Çekiliyor...' : 'Üye Olduğum Grupları Getir'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={openingFbLogin}
+                          onClick={handleOpenFacebookLogin}
+                        >
+                          <Chrome size={13} />
+                          {openingFbLogin ? 'Açılıyor...' : 'Facebook Oturumu Aç'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="row-between" style={{ gap: 8, marginBottom: 8 }}>
+                        <div className="fb-search-wrap">
+                          <Search size={13} color="#64748b" />
+                          <input
+                            className="fb-search-input"
+                            placeholder="Grup ara (ör. test1, Girne)..."
+                            value={fbGroupSearch}
+                            onChange={(e) => setFbGroupSearch(e.target.value)}
+                          />
+                        </div>
+                        <div className="row-gap" style={{ gap: 5, flexWrap: 'nowrap' }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            style={{ padding: '4px 8px', fontSize: 11 }}
+                            onClick={selectAllFilteredGroups}
+                          >
+                            Tümü
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            style={{ padding: '4px 8px', fontSize: 11 }}
+                            onClick={clearSelectedGroups}
+                          >
+                            Temizle
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="fb-group-list">
+                        {filteredFacebookGroups.length === 0 ? (
+                          <div style={{ fontSize: 12, color: 'var(--text-dim)', padding: '10px 6px', textAlign: 'center' }}>
+                            Aramayla eşleşen grup bulunamadı.
+                          </div>
+                        ) : (
+                          filteredFacebookGroups.map((grp) => {
+                            const selectedIdx = selectedFbGroupIds.indexOf(grp.id);
+                            const isSelected = selectedIdx !== -1;
+                            return (
+                              <button
+                                key={grp.id}
+                                type="button"
+                                className={`fb-group-item ${isSelected ? 'selected' : ''}`}
+                                onClick={() => {
+                                  toggleFbGroup(grp.id);
+                                  if (!isSelected) {
+                                    setCaptionTab('facebook');
+                                    setPreviewFbGroupId(grp.id);
+                                  }
+                                }}
+                              >
+                                <span className={`fb-check ${isSelected ? 'checked' : ''}`}>
+                                  {isSelected && <Check size={12} strokeWidth={3} />}
+                                </span>
+                                <span className="fb-group-info">
+                                  <span className="fb-group-name">{grp.name}</span>
+                                  {isSelected && varyFacebookText && perGroupGeneratedCaptions[grp.id] && (
+                                    <span className="fb-group-style">
+                                      #{selectedIdx + 1} • {perGroupGeneratedCaptions[grp.id].styleLabel}
+                                    </span>
+                                  )}
+                                </span>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+
+                      <label
+                        className="row-gap"
+                        style={{
+                          marginTop: 9,
+                          fontSize: 12,
+                          color: 'var(--text-muted)',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={varyFacebookText}
+                          onChange={(e) => setVaryFacebookText(e.target.checked)}
+                          style={{ accentColor: '#10b981' }}
+                        />
+                        Her grup için farklı metin varyasyonu üret (spam koruması, AI&apos;sız)
+                      </label>
+                    </>
+                  )}
+                </div>
+              )}
+
               <div className="toggle-row">
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 700 }}>
@@ -1141,7 +1487,9 @@ export default function ListingStudio({ settings, onPublished, notify }) {
                 {captionTab === 'instagram'
                   ? 'Instagram'
                   : captionTab === 'facebook'
-                  ? 'Facebook Grup'
+                  ? varyFacebookText && activePreviewGroup
+                    ? `Facebook • ${activePreviewGroup.name}`
+                    : 'Facebook Grup'
                   : '101evler'}
               </span>
             </div>
@@ -1173,7 +1521,9 @@ export default function ListingStudio({ settings, onPublished, notify }) {
                 )}
               </div>
 
-              <div className="preview-body">{captions[captionTab] || ''}</div>
+              <div className="preview-body">
+                {captionTab === 'facebook' ? activeFacebookDisplayText : captions[captionTab] || ''}
+              </div>
             </div>
           </div>
         </div>

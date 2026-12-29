@@ -10,6 +10,7 @@ import {
 import { publishToInstagram, publishToFacebookPage } from './connectors/metaGraph.js';
 import { publishToFacebookGroups } from './connectors/facebookGroups.js';
 import { publishTo101EvlerBrowser } from './connectors/evler101.js';
+import { generateFacebookGroupCaption } from '../src/utils/captionGenerator.js';
 
 const listeners = new Map(); // jobId -> Set<res>
 
@@ -94,7 +95,7 @@ function resolveListingAssets(listing, settings) {
   };
 }
 
-async function runSimulationChannel(channel, listing, settings, autoSubmit, log) {
+async function runSimulationChannel(channel, listing, settings, autoSubmit, log, jobOptions = {}) {
   const imgCount = (listing.images || []).length;
 
   switch (channel) {
@@ -160,15 +161,27 @@ async function runSimulationChannel(channel, listing, settings, autoSubmit, log)
 
     case 'facebook_groups': {
       const configuredGroups = settings.facebookGroups || [];
-      const activeCount = configuredGroups.filter((g) => g.enabled).length || configuredGroups.length || 2;
+      const selectedIds = Array.isArray(jobOptions.facebookGroupIds) && jobOptions.facebookGroupIds.length > 0
+        ? new Set(jobOptions.facebookGroupIds)
+        : null;
+      const targetGroups = selectedIds
+        ? configuredGroups.filter((g) => selectedIds.has(g.id))
+        : configuredGroups.filter((g) => g.enabled);
+      const activeCount = targetGroups.length || Math.min(configuredGroups.length, 2) || 2;
+      const varyText = jobOptions.varyFacebookText !== false;
       log('info', `Simülasyon: Kalıcı Chrome oturumu başlatılıyor (${activeCount} hedef grup)...`);
-      await wait(500);
-      for (let i = 1; i <= Math.min(activeCount, 3); i++) {
-        const gName = configuredGroups[i - 1]?.name || `Örnek Emlak Grubu #${i}`;
-        log('info', `[${i}/${Math.min(activeCount, 3)}] "${gName}" için metin ve ${imgCount} görsel hazırlandı.`);
-        await wait(450);
+      await wait(450);
+      const simCount = targetGroups.length > 0 ? targetGroups.length : Math.min(activeCount, 3);
+      for (let i = 0; i < simCount; i++) {
+        const gName = targetGroups[i]?.name || configuredGroups[i]?.name || `Örnek Emlak Grubu #${i + 1}`;
+        const variant = varyText ? generateFacebookGroupCaption(listing, settings, i) : { styleLabel: 'Standart Metin' };
+        log(
+          'info',
+          `[${i + 1}/${simCount}] "${gName}" için "${variant.styleLabel}" metni ve ${imgCount} görsel hazırlandı.`
+        );
+        await wait(380);
         if (autoSubmit) {
-          log('success', `"${gName}" grubunda paylaşım simüle edildi.`);
+          log('success', `"${gName}" grubunda paylaşım simüle edildi (${variant.styleLabel}).`);
         } else {
           log('warn', `"${gName}" grubunda onay modunda bırakıldı.`);
         }
@@ -176,8 +189,8 @@ async function runSimulationChannel(channel, listing, settings, autoSubmit, log)
       return {
         status: autoSubmit ? 'simulated' : 'ready_for_review',
         summary: autoSubmit
-          ? `Test başarılı: ${Math.min(activeCount, 3)} Facebook grubu simüle edildi`
-          : `Test başarılı: ${Math.min(activeCount, 3)} grupta taslak hazırlandı`,
+          ? `Test başarılı: ${simCount} Facebook grubu farklı metinlerle simüle edildi`
+          : `Test başarılı: ${simCount} grupta taslak hazırlandı`,
         externalUrl: null
       };
     }
@@ -187,7 +200,7 @@ async function runSimulationChannel(channel, listing, settings, autoSubmit, log)
   }
 }
 
-async function runJob(job, listing, settings) {
+async function runJob(job, listing, settings, jobOptions = {}) {
   const { imagePaths, imageUrls, rawImagePaths } = resolveListingAssets(listing, settings);
 
   let okCount = 0;
@@ -206,7 +219,7 @@ async function runJob(job, listing, settings) {
     try {
       let outcome;
       if (job.mode === 'simulation' || channel === '101evler_xml') {
-        outcome = await runSimulationChannel(channel, listing, settings, job.autoSubmit, log);
+        outcome = await runSimulationChannel(channel, listing, settings, job.autoSubmit, log, jobOptions);
       } else if (channel === 'instagram') {
         outcome = await publishToInstagram(
           listing,
@@ -230,7 +243,8 @@ async function runJob(job, listing, settings) {
           imagePaths,
           settings,
           job.autoSubmit,
-          log
+          log,
+          jobOptions
         );
       } else if (channel === '101evler_browser') {
         outcome = await publishTo101EvlerBrowser(
@@ -298,14 +312,33 @@ async function runJob(job, listing, settings) {
   }
 }
 
-export function startPublishJob({ listing, channels, mode = 'simulation', autoSubmit = true }) {
+export function startPublishJob({
+  listing,
+  channels,
+  mode = 'simulation',
+  autoSubmit = true,
+  facebookGroupIds = null,
+  varyFacebookText = true,
+  facebookGroupCaptions = null
+}) {
   const settings = getSettings();
   const safeChannels = Array.isArray(channels) && channels.length > 0 ? channels : ['101evler_xml'];
-  const job = createJob({ listing, channels: safeChannels, mode, autoSubmit });
+  const job = createJob({
+    listing,
+    channels: safeChannels,
+    mode,
+    autoSubmit,
+    facebookGroupIds,
+    varyFacebookText
+  });
 
   // Always run asynchronously so HTTP returns immediately with job id
   setImmediate(() => {
-    runJob(job, listing, settings).catch(() => {});
+    runJob(job, listing, settings, {
+      facebookGroupIds,
+      varyFacebookText,
+      facebookGroupCaptions
+    }).catch(() => {});
   });
 
   return job;

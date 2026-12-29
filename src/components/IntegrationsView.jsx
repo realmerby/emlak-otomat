@@ -8,7 +8,8 @@ import {
   Copy,
   ExternalLink,
   ShieldAlert,
-  Link2
+  Link2,
+  RefreshCw
 } from 'lucide-react';
 
 export default function IntegrationsView({ settings, onSaved, notify }) {
@@ -17,6 +18,8 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
   const [testingMeta, setTestingMeta] = useState(false);
   const [metaResult, setMetaResult] = useState(null);
   const [openingTarget, setOpeningTarget] = useState(null);
+  const [syncingGroups, setSyncingGroups] = useState(false);
+  const [syncStatus, setSyncStatus] = useState(null);
 
   useEffect(() => {
     setDraft(settings);
@@ -82,6 +85,30 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
       notify(err.message, 'error');
     } finally {
       setOpeningTarget(null);
+    }
+  }
+
+  async function syncFacebookGroups() {
+    setSyncingGroups(true);
+    setSyncStatus(null);
+    try {
+      const res = await fetch('/api/integrations/facebook/groups/sync', {
+        method: 'POST'
+      });
+      const data = await res.json();
+      setSyncStatus(data);
+      if (data.ok && data.settings) {
+        setDraft(data.settings);
+        onSaved(data.settings);
+        notify(data.message);
+      } else {
+        notify(data.message || 'Gruplar çekilemedi.', 'error');
+      }
+    } catch (err) {
+      setSyncStatus({ ok: false, message: err.message });
+      notify(err.message, 'error');
+    } finally {
+      setSyncingGroups(false);
     }
   }
 
@@ -301,6 +328,15 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
           <div className="row-gap">
             <button
               type="button"
+              className="btn btn-primary btn-sm"
+              disabled={syncingGroups}
+              onClick={syncFacebookGroups}
+            >
+              <RefreshCw size={14} className={syncingGroups ? 'spin' : ''} />
+              {syncingGroups ? 'Gruplar Çekiliyor...' : 'Üye Olduğum Grupları Getir'}
+            </button>
+            <button
+              type="button"
               className="btn btn-sm"
               disabled={openingTarget === 'facebook'}
               onClick={() => openBrowserLogin('facebook')}
@@ -309,10 +345,20 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
               {openingTarget === 'facebook' ? 'Açılıyor...' : 'Facebook Oturumunu Aç (Chrome)'}
             </button>
             <button type="button" className="btn btn-sm" onClick={addGroup}>
-              <Plus size={14} /> Grup Ekle
+              <Plus size={14} /> Manuel Ekle
             </button>
           </div>
         </div>
+
+        {syncStatus && (
+          <div
+            className={`alert ${syncStatus.ok ? 'alert-success' : 'alert-warn'}`}
+            style={{ marginBottom: 14 }}
+          >
+            <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+            <div>{syncStatus.message}</div>
+          </div>
+        )}
 
         <div className="alert alert-warn" style={{ marginBottom: 14 }}>
           <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 2 }} />

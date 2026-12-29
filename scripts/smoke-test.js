@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createApp } from '../server/index.js';
 import { getSettings, updateSettings } from '../server/store.js';
+import { generateFacebookGroupCaption } from '../src/utils/captionGenerator.js';
 
 // Minimal 1x1 valid PNG buffer
 const TINY_PNG = Buffer.from(
@@ -86,12 +87,26 @@ async function run() {
     assert.ok(contentType.includes('application/xml'), `Content-Type application/xml olmalı (gelen: ${contentType})`);
     console.log('✓ GET /api/feeds/101evler.xml OK');
 
-    // 5. Trigger publish job in simulation mode across all 5 channels
+    // 5. Verify zero-AI Facebook group text variations are distinct
+    const v1 = generateFacebookGroupCaption(listing, updatedSettings, 0);
+    const v2 = generateFacebookGroupCaption(listing, updatedSettings, 1);
+    const v3 = generateFacebookGroupCaption(listing, updatedSettings, 2);
+    assert.ok(v1.text.length > 30 && v2.text.length > 30 && v3.text.length > 30, 'Varyasyon metinleri dolu olmalı');
+    assert.notEqual(v1.text, v2.text, 'Grup 1 ve Grup 2 metinleri farklı olmalı');
+    assert.notEqual(v2.text, v3.text, 'Grup 2 ve Grup 3 metinleri farklı olmalı');
+    console.log(`✓ Zero-AI Facebook metin varyasyonları OK (${v1.styleLabel} / ${v2.styleLabel} / ${v3.styleLabel})`);
+
+    // 6. Trigger publish job in simulation mode across all 5 channels
     const channels = ['101evler_xml', '101evler_browser', 'instagram', 'facebook_page', 'facebook_groups'];
     const pubRes = await fetch(`${baseUrl}/api/listings/${createdListingId}/publish`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ channels, mode: 'simulation', autoSubmit: true })
+      body: JSON.stringify({
+        channels,
+        mode: 'simulation',
+        autoSubmit: true,
+        varyFacebookText: true
+      })
     });
     assert.equal(pubRes.status, 202);
     const createdJob = await pubRes.json();

@@ -127,13 +127,75 @@ export function updateSettings(partial = {}) {
         id: g.id || `grp-${crypto.randomUUID().slice(0, 8)}`,
         name: String(g.name || 'Facebook Grubu').trim(),
         url: String(g.url || '').trim(),
-        enabled: Boolean(g.enabled)
+        enabled: Boolean(g.enabled),
+        source: g.source || 'manual'
       }));
   }
 
   state.settings = next;
   saveState();
   return state.settings;
+}
+
+export function normalizeFacebookGroupUrl(url) {
+  try {
+    const parsed = new URL(String(url || '').trim());
+    const match = parsed.pathname.match(/\/groups\/([^/?#]+)/i);
+    if (!match) return String(url || '').trim().replace(/\/+$/, '');
+    return `https://www.facebook.com/groups/${match[1]}/`;
+  } catch {
+    return String(url || '').trim();
+  }
+}
+
+export function mergeSyncedFacebookGroups(syncedGroups = []) {
+  const state = loadState();
+  const existing = (state.settings.facebookGroups || []).filter(
+    (g) => g && g.url && !g.url.includes('ornek-')
+  );
+
+  const byKey = new Map();
+  for (const g of existing) {
+    const norm = normalizeFacebookGroupUrl(g.url).toLowerCase();
+    byKey.set(norm, { ...g, url: normalizeFacebookGroupUrl(g.url) });
+  }
+
+  let addedCount = 0;
+  let updatedCount = 0;
+
+  for (const item of syncedGroups) {
+    const normUrl = normalizeFacebookGroupUrl(item.url);
+    const key = normUrl.toLowerCase();
+    if (!key.includes('/groups/')) continue;
+
+    if (byKey.has(key)) {
+      const prev = byKey.get(key);
+      if (item.name && item.name !== prev.name) {
+        prev.name = item.name;
+        updatedCount++;
+      }
+      prev.source = 'synced';
+    } else {
+      byKey.set(key, {
+        id: `grp-${crypto.randomUUID().slice(0, 8)}`,
+        name: String(item.name || 'Facebook Grubu').trim(),
+        url: normUrl,
+        enabled: false,
+        source: 'synced'
+      });
+      addedCount++;
+    }
+  }
+
+  state.settings.facebookGroups = Array.from(byKey.values());
+  saveState();
+  return {
+    settings: state.settings,
+    groups: state.settings.facebookGroups,
+    addedCount,
+    updatedCount,
+    totalCount: state.settings.facebookGroups.length
+  };
 }
 
 export function getListings() {
@@ -253,7 +315,7 @@ export function getJobById(jobId) {
   return loadState().jobs.find((j) => j.id === jobId) || null;
 }
 
-export function createJob({ listing, channels, mode, autoSubmit }) {
+export function createJob({ listing, channels, mode, autoSubmit, facebookGroupIds = null, varyFacebookText = true }) {
   const state = loadState();
   const results = {};
   for (const ch of channels) {
@@ -271,6 +333,8 @@ export function createJob({ listing, channels, mode, autoSubmit }) {
     mode: mode === 'live' ? 'live' : 'simulation',
     autoSubmit: Boolean(autoSubmit),
     channels: [...channels],
+    facebookGroupIds: Array.isArray(facebookGroupIds) ? [...facebookGroupIds] : null,
+    varyFacebookText: varyFacebookText !== false,
     status: 'running',
     createdAt: new Date().toISOString(),
     finishedAt: null,
