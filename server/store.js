@@ -33,8 +33,6 @@ export function createDefaultState() {
       facebookSafetyProfile: 'safe',
       facebookMaxDailyPosts: 20,
       facebookDuplicateCooldownHours: 24,
-      facebookMarketplaceMaxDailyPosts: 4,
-      facebookMarketplaceDuplicateCooldownHours: 72,
       facebookFeedMaxDailyPosts: 3,
       facebookUniqueImageHash: true,
       facebookGroups: [
@@ -134,18 +132,6 @@ export function updateSettings(partial = {}) {
   if (partial.facebookDuplicateCooldownHours !== undefined) {
     const parsed = Number(partial.facebookDuplicateCooldownHours);
     next.facebookDuplicateCooldownHours = Number.isFinite(parsed) ? Math.max(0, Math.min(168, Math.round(parsed))) : 24;
-  }
-  if (partial.facebookMarketplaceMaxDailyPosts !== undefined) {
-    const parsed = Number(partial.facebookMarketplaceMaxDailyPosts);
-    next.facebookMarketplaceMaxDailyPosts = Number.isFinite(parsed)
-      ? Math.max(1, Math.min(30, Math.round(parsed)))
-      : 4;
-  }
-  if (partial.facebookMarketplaceDuplicateCooldownHours !== undefined) {
-    const parsed = Number(partial.facebookMarketplaceDuplicateCooldownHours);
-    next.facebookMarketplaceDuplicateCooldownHours = Number.isFinite(parsed)
-      ? Math.max(0, Math.min(336, Math.round(parsed)))
-      : 72;
   }
   if (partial.facebookFeedMaxDailyPosts !== undefined) {
     const parsed = Number(partial.facebookFeedMaxDailyPosts);
@@ -293,7 +279,6 @@ export function addListing(listingData) {
     captions: {
       instagram: String(listingData.captions?.instagram || '').trim(),
       facebook: String(listingData.captions?.facebook || '').trim(),
-      marketplace: String(listingData.captions?.marketplace || '').trim(),
       feed: String(listingData.captions?.feed || '').trim(),
       evler101: String(listingData.captions?.evler101 || '').trim()
     },
@@ -482,7 +467,6 @@ export function getFacebookSafetyStats(settingsOverride = null) {
   let last24hCount = 0;
   const byChannel = {
     group: { lastHour: 0, last24h: 0 },
-    marketplace: { lastHour: 0, last24h: 0 },
     feed: { lastHour: 0, last24h: 0 }
   };
   const recentGroupPosts = {};
@@ -490,7 +474,7 @@ export function getFacebookSafetyStats(settingsOverride = null) {
   for (const entry of history) {
     const ts = Date.parse(entry.postedAt || '');
     if (!Number.isFinite(ts)) continue;
-    const ch = entry.channel === 'marketplace' || entry.channel === 'feed' ? entry.channel : 'group';
+    const ch = entry.channel === 'feed' ? 'feed' : 'group';
 
     if (ts >= oneHourAgo) {
       lastHourCount++;
@@ -514,8 +498,6 @@ export function getFacebookSafetyStats(settingsOverride = null) {
     byChannel,
     maxDailyPosts: Number(settings.facebookMaxDailyPosts) || 20,
     duplicateCooldownHours: Number(settings.facebookDuplicateCooldownHours ?? 24),
-    marketplaceMaxDailyPosts: Number(settings.facebookMarketplaceMaxDailyPosts) || 4,
-    marketplaceDuplicateCooldownHours: Number(settings.facebookMarketplaceDuplicateCooldownHours ?? 72),
     feedMaxDailyPosts: Number(settings.facebookFeedMaxDailyPosts) || 3,
     safetyProfile: settings.facebookSafetyProfile || 'safe',
     uniqueImageHash: settings.facebookUniqueImageHash !== false,
@@ -542,27 +524,6 @@ export function findRecentDuplicateGroupPost(listingOrId, groupUrl, cooldownHour
     const sameId = listingId && entry.listingId === listingId;
     const sameFp = targetFp && entry.listingFingerprint && entry.listingFingerprint === targetFp;
     if (sameGroup && (sameId || sameFp)) {
-      return entry;
-    }
-  }
-  return null;
-}
-
-export function findRecentDuplicateMarketplacePost(listing, cooldownHours = 72) {
-  const hours = Number(cooldownHours);
-  if (!Number.isFinite(hours) || hours <= 0 || !listing) return null;
-  const state = loadState();
-  const history = Array.isArray(state.facebookPostHistory) ? state.facebookPostHistory : [];
-  const targetFp = buildListingFingerprint(listing);
-  const cutoff = Date.now() - hours * 60 * 60 * 1000;
-
-  for (const entry of history) {
-    if (entry.channel !== 'marketplace') continue;
-    const ts = Date.parse(entry.postedAt || '');
-    if (!Number.isFinite(ts) || ts < cutoff) continue;
-    const sameId = listing.id && entry.listingId === listing.id;
-    const sameFp = targetFp && entry.listingFingerprint && entry.listingFingerprint === targetFp;
-    if (sameId || sameFp) {
       return entry;
     }
   }

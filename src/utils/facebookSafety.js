@@ -11,8 +11,6 @@ export const FACEBOOK_SAFETY_PROFILES = {
     batchBreakMaxSec: 300,
     maxPerHour: 6,
     maxPerDay: 20,
-    marketplaceMaxPerDay: 4,
-    marketplaceDuplicateCooldownHours: 72,
     feedMaxPerDay: 3,
     crossChannelCooldownMinSec: 60,
     crossChannelCooldownMaxSec: 120
@@ -29,8 +27,6 @@ export const FACEBOOK_SAFETY_PROFILES = {
     batchBreakMaxSec: 150,
     maxPerHour: 10,
     maxPerDay: 30,
-    marketplaceMaxPerDay: 8,
-    marketplaceDuplicateCooldownHours: 72,
     feedMaxPerDay: 5,
     crossChannelCooldownMinSec: 35,
     crossChannelCooldownMaxSec: 75
@@ -47,8 +43,6 @@ export const FACEBOOK_SAFETY_PROFILES = {
     batchBreakMaxSec: 0,
     maxPerHour: 20,
     maxPerDay: 50,
-    marketplaceMaxPerDay: 12,
-    marketplaceDuplicateCooldownHours: 12,
     feedMaxPerDay: 10,
     crossChannelCooldownMinSec: 10,
     crossChannelCooldownMaxSec: 20

@@ -8,7 +8,6 @@ import {
   Instagram,
   Users,
   Chrome,
-  Store,
   Newspaper,
   FlaskConical,
   Radio,
@@ -25,7 +24,6 @@ import {
 import {
   generateCaptions,
   generateFacebookGroupCaption,
-  generateMarketplaceCaption,
   generateFacebookFeedCaption,
   formatPrice
 } from '../utils/captionGenerator.js';
@@ -72,13 +70,6 @@ export const CHANNEL_META = [
     shortLabel: 'Instagram',
     sub: 'Tekli veya Carousel gönderi (Chrome)',
     icon: Instagram
-  },
-  {
-    id: 'facebook_marketplace',
-    label: 'Facebook Marketplace',
-    shortLabel: 'Marketplace',
-    sub: 'Çerçevesiz orijinal fotoğraf · 72s koruma',
-    icon: Store
   },
   {
     id: 'facebook_feed',
@@ -141,7 +132,6 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
   const [captionTab, setCaptionTab] = useState('instagram');
   const [captions, setCaptions] = useState(() => ({
     ...generateCaptions(DEFAULT_FORM, settings),
-    marketplace: generateMarketplaceCaption(DEFAULT_FORM, settings),
     feed: generateFacebookFeedCaption(DEFAULT_FORM, settings)
   }));
   const [captionsDirty, setCaptionsDirty] = useState(false);
@@ -151,7 +141,6 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
     '101evler_xml',
     '101evler_browser',
     'instagram',
-    'facebook_marketplace',
     'facebook_groups'
   ]);
   const [selectedFbGroupIds, setSelectedFbGroupIds] = useState([]);
@@ -179,7 +168,6 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
 
   const anyFacebookSelected =
     selectedChannels.includes('facebook_groups') ||
-    selectedChannels.includes('facebook_marketplace') ||
     selectedChannels.includes('facebook_feed');
 
   const realFacebookGroups = useMemo(
@@ -248,8 +236,6 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
     [facebookSafetyProfile]
   );
   const maxDailyFbPosts = Number(settings.facebookMaxDailyPosts) || activeSafetyProfile.maxPerDay;
-  const maxDailyMarketplace =
-    Number(settings.facebookMarketplaceMaxDailyPosts) || activeSafetyProfile.marketplaceMaxPerDay || 4;
   const maxDailyFeed = Number(settings.facebookFeedMaxDailyPosts) || activeSafetyProfile.feedMaxPerDay || 3;
   const remainingDailyFbPosts = Math.max(0, maxDailyFbPosts - (fbSafetyStats?.last24hCount || 0));
 
@@ -290,7 +276,6 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
     if (!captionsDirty) {
       setCaptions({
         ...generateCaptions(form, settings),
-        marketplace: generateMarketplaceCaption(form, settings),
         feed: generateFacebookFeedCaption(form, settings)
       });
     }
@@ -326,11 +311,11 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
     };
   }, []);
 
-  // Use clean unframed photo for Marketplace & 101evler previews so preview matches actual upload
+  // Use clean unframed photo for 101evler preview so preview matches actual upload
   const coverPreview = useMemo(() => {
     if (photos.length === 0) return null;
     const rawCover = (photos[coverIdx] || photos[0])?.preview || null;
-    if (captionTab === 'marketplace' || captionTab === 'evler101') {
+    if (captionTab === 'evler101') {
       return rawCover;
     }
     if (useSocialCard && socialCardPreview) return socialCardPreview;
@@ -494,7 +479,6 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
   function regenerateCaptions() {
     setCaptions({
       ...generateCaptions(form, settings),
-      marketplace: generateMarketplaceCaption(form, settings),
       feed: generateFacebookFeedCaption(form, settings)
     });
     setCaptionsDirty(false);
@@ -515,16 +499,6 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
     if (mode === 'live' && selectedChannels.includes('instagram') && photos.length === 0) {
       notify('Instagram paylaşımı için en az 1 fotoğraf eklemelisiniz.', 'error');
       return;
-    }
-    if (mode === 'live' && selectedChannels.includes('facebook_marketplace')) {
-      if ((Number(form.price) || 0) < 100) {
-        notify('Marketplace için gerçekçi bir fiyat (en az 100) girilmelidir.', 'error');
-        return;
-      }
-      if (photos.length === 0) {
-        notify('Marketplace ilanı için en az 1 orijinal fotoğraf eklemelisiniz.', 'error');
-        return;
-      }
     }
     if (
       mode === 'live' &&
@@ -558,7 +532,6 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
         captions: {
           instagram: captions.instagram,
           facebook: captions.facebook,
-          marketplace: captions.marketplace,
           feed: captions.feed,
           evler101: captions.evler101
         },
@@ -600,7 +573,6 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
           facebookGroupIds: selectedFbGroupIds,
           varyFacebookText,
           facebookGroupCaptions: resolvedGroupCaptions,
-          facebookMarketplaceCaption: captions.marketplace || '',
           facebookFeedCaption: captions.feed || '',
           facebookSafetyProfile,
           facebookUniqueImageHash
@@ -627,8 +599,6 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
   const previewLabel =
     captionTab === 'instagram'
       ? 'Instagram'
-      : captionTab === 'marketplace'
-      ? 'Marketplace · Orijinal Görsel'
       : captionTab === 'feed'
       ? 'FB Ana Sayfa'
       : captionTab === 'facebook'
@@ -690,7 +660,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 Fotoğrafları buraya sürükleyin veya tıklayıp seçin
               </div>
               <div className="dropzone-sub">
-                JPG, PNG, WEBP · Maks. 10 görsel (101evler &amp; Marketplace&apos;e daima çerçevesiz gider)
+                JPG, PNG, WEBP · Maks. 10 görsel (101evler&apos;e daima çerçevesiz gider)
               </div>
               <input
                 ref={fileInputRef}
@@ -1264,7 +1234,6 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
             <div className="tabs" style={{ marginBottom: 12 }}>
               {[
                 { id: 'instagram', label: 'Instagram' },
-                { id: 'marketplace', label: 'Marketplace' },
                 { id: 'facebook', label: 'FB Gruplar' },
                 { id: 'feed', label: 'FB Ana Sayfa' },
                 { id: 'evler101', label: '101evler' }
@@ -1279,15 +1248,6 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 </button>
               ))}
             </div>
-
-            {captionTab === 'marketplace' && (
-              <div className="alert alert-info" style={{ marginBottom: 10 }}>
-                <Info size={14} style={{ flexShrink: 0, marginTop: 2 }} />
-                <div>
-                  Marketplace politikalarına uygun olarak harici linkler ve telefon numaraları metinden otomatik temizlenir; gerçek para birimi metin içinde belirtilir.
-                </div>
-              </div>
-            )}
 
             {captionTab === 'facebook' && varyFacebookText && selectedFacebookGroups.length > 0 && (
               <div className="variation-box">
@@ -1422,7 +1382,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                     </span>
                     {fbSafetyStats && (
                       <span className="safety-stats-text">
-                        24s: {fbSafetyStats.last24hCount}/{maxDailyFbPosts} · MP: {fbSafetyStats.byChannel?.marketplace?.last24h ?? 0}/{maxDailyMarketplace}
+                        24s: {fbSafetyStats.last24hCount}/{maxDailyFbPosts} · Feed: {fbSafetyStats.byChannel?.feed?.last24h ?? 0}/{maxDailyFeed}
                       </span>
                     )}
                   </div>

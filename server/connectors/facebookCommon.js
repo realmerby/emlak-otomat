@@ -16,11 +16,6 @@ export const RESTRICTION_PATTERNS = [
   /gönderi paylaşamazsın/i,
   /kimliğini doğrula/i,
   /oturumun süresi doldu/i,
-  /marketplace.{0,40}erişim.{0,30}askıya/i,
-  /marketplace.{0,40}kullanamazsın/i,
-  /ticaret ilkeler/i,
-  /ilanın onaylanmadı/i,
-  /ilanınız onaylanmadı/i,
   /temporarily blocked/i,
   /can't use this feature right now/i,
   /you'?re going too fast/i,
@@ -30,11 +25,7 @@ export const RESTRICTION_PATTERNS = [
   /goes against our community standards/i,
   /marked as spam/i,
   /confirm your identity/i,
-  /limit how often you can post/i,
-  /commerce polic/i,
-  /lost access to marketplace/i,
-  /can't access marketplace/i,
-  /listing wasn'?t approved/i
+  /limit how often you can post/i
 ];
 
 export function normTr(value) {

@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Building2, PlusCircle, LayoutGrid, Activity, Settings, ArrowUpRight, Sun, Moon } from 'lucide-react';
-import ListingStudio from './components/ListingStudio.jsx';
-import PortfolioView from './components/PortfolioView.jsx';
-import PublishCenter from './components/PublishCenter.jsx';
-import IntegrationsView from './components/IntegrationsView.jsx';
+import { Building2, PlusCircle, LayoutGrid, Activity, Settings, Sun, Moon } from 'lucide-react';
+import UserListingWizard from './components/user/UserListingWizard.jsx';
+import UserPortfolioView from './components/user/UserPortfolioView.jsx';
+import UserPublishCenter from './components/user/UserPublishCenter.jsx';
+import UserIntegrationsView from './components/user/UserIntegrationsView.jsx';
 
 const DEFAULT_SETTINGS = {
   agencyName: 'Kıbrıs Vizyon Emlak',
@@ -15,8 +15,6 @@ const DEFAULT_SETTINGS = {
   facebookSafetyProfile: 'safe',
   facebookMaxDailyPosts: 20,
   facebookDuplicateCooldownHours: 24,
-  facebookMarketplaceMaxDailyPosts: 4,
-  facebookMarketplaceDuplicateCooldownHours: 72,
   facebookFeedMaxDailyPosts: 3,
   facebookUniqueImageHash: true,
   facebookGroups: []
@@ -43,7 +41,7 @@ export default function App() {
     try {
       localStorage.setItem('emlakotomat-theme', theme);
     } catch {
-      // ignore storage errors
+      // ignore
     }
   }, [theme]);
 
@@ -113,52 +111,48 @@ export default function App() {
           </div>
           <div>
             <div className="brand-name">EmlakOtomat</div>
-            <div className="brand-sub">İlan Dağıtım Paneli</div>
           </div>
         </div>
 
-        <div>
-          <div className="nav-section-label">Çalışma Alanı</div>
-          <nav className="nav-list">
-            <button
-              type="button"
-              className={`nav-btn ${tab === 'studio' ? 'active' : ''}`}
-              onClick={() => setTab('studio')}
-            >
-              <PlusCircle size={16} strokeWidth={1.8} />
-              Yeni İlan &amp; Yayın
-            </button>
+        <nav className="nav-list">
+          <button
+            type="button"
+            className={`nav-btn ${tab === 'studio' ? 'active' : ''}`}
+            onClick={() => setTab('studio')}
+          >
+            <PlusCircle size={16} strokeWidth={1.8} />
+            Yeni İlan &amp; Yayın
+          </button>
 
-            <button
-              type="button"
-              className={`nav-btn ${tab === 'portfolio' ? 'active' : ''}`}
-              onClick={() => setTab('portfolio')}
-            >
-              <LayoutGrid size={16} strokeWidth={1.8} />
-              Portföy
-              <span className="nav-badge">{listings.length}</span>
-            </button>
+          <button
+            type="button"
+            className={`nav-btn ${tab === 'portfolio' ? 'active' : ''}`}
+            onClick={() => setTab('portfolio')}
+          >
+            <LayoutGrid size={16} strokeWidth={1.8} />
+            Portföy
+            {listings.length > 0 && <span className="nav-badge">{listings.length}</span>}
+          </button>
 
-            <button
-              type="button"
-              className={`nav-btn ${tab === 'jobs' ? 'active' : ''}`}
-              onClick={() => setTab('jobs')}
-            >
-              <Activity size={16} strokeWidth={1.8} />
-              Yayın Merkezi
-              <span className="nav-badge">{jobs.length}</span>
-            </button>
+          <button
+            type="button"
+            className={`nav-btn ${tab === 'jobs' ? 'active' : ''}`}
+            onClick={() => setTab('jobs')}
+          >
+            <Activity size={16} strokeWidth={1.8} />
+            Yayın Merkezi
+            {jobs.length > 0 && <span className="nav-badge">{jobs.length}</span>}
+          </button>
 
-            <button
-              type="button"
-              className={`nav-btn ${tab === 'settings' ? 'active' : ''}`}
-              onClick={() => setTab('settings')}
-            >
-              <Settings size={16} strokeWidth={1.8} />
-              Entegrasyonlar
-            </button>
-          </nav>
-        </div>
+          <button
+            type="button"
+            className={`nav-btn ${tab === 'settings' ? 'active' : ''}`}
+            onClick={() => setTab('settings')}
+          >
+            <Settings size={16} strokeWidth={1.8} />
+            Entegrasyonlar
+          </button>
+        </nav>
 
         <div className="sidebar-footer">
           <div className="theme-switch" role="group" aria-label="Tema seçimi">
@@ -183,19 +177,15 @@ export default function App() {
           </div>
           <div className="status-row">
             <span className={`status-dot ${online ? '' : 'offline'}`} />
-            <span>{online ? 'Sunucu Bağlı' : 'Bağlantı Yok'}</span>
+            <span>{online ? 'Hazır' : 'Bağlantı Yok'}</span>
           </div>
-          <div className="sidebar-agency">{settings.agencyName || 'Ofis tanımlanmadı'}</div>
-          <a href="/api/feeds/101evler.xml" target="_blank" rel="noreferrer" className="sidebar-xml-link">
-            <span>101evler XML Feed</span>
-            <ArrowUpRight size={13} />
-          </a>
+          {settings.agencyName && <div className="sidebar-agency">{settings.agencyName}</div>}
         </div>
       </aside>
 
       <main className="main-content">
         {tab === 'studio' && (
-          <ListingStudio
+          <UserListingWizard
             settings={settings}
             onSettingsUpdated={setSettings}
             onPublished={handlePublished}
@@ -204,7 +194,7 @@ export default function App() {
         )}
 
         {tab === 'portfolio' && (
-          <PortfolioView
+          <UserPortfolioView
             listings={listings}
             onDeleted={(id) => setListings((prev) => prev.filter((l) => l.id !== id))}
             onRepublish={handleRepublish}
@@ -213,7 +203,7 @@ export default function App() {
         )}
 
         {tab === 'jobs' && (
-          <PublishCenter
+          <UserPublishCenter
             jobs={jobs}
             activeJobId={activeJobId}
             onSelectJob={setActiveJobId}
@@ -222,7 +212,7 @@ export default function App() {
         )}
 
         {tab === 'settings' && (
-          <IntegrationsView
+          <UserIntegrationsView
             settings={settings}
             onSaved={setSettings}
             notify={notify}
