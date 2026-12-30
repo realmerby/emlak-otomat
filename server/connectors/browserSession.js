@@ -3,7 +3,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright-core';
-import { CHROME_PROFILE_DIR, ensureDirectories } from '../store.js';
+import { CHROME_PROFILE_DIR, DEBUG_DIR, ensureDirectories } from '../store.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -87,6 +87,7 @@ async function launchVisibleChrome(initialUrl) {
     '--no-first-run',
     '--no-default-browser-check',
     '--disable-notifications',
+    '--force-device-scale-factor=1',
     '--window-size=1366,860',
     '--new-window',
     startUrl
@@ -164,7 +165,12 @@ async function getContext(initialUrl = 'about:blank') {
       channel: 'chrome',
       headless: false,
       viewport: { width: 1366, height: 860 },
-      args: ['--disable-notifications', '--no-first-run', '--no-default-browser-check']
+      args: [
+        '--disable-notifications',
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--force-device-scale-factor=1'
+      ]
     });
     persistentContext.on('close', () => {
       persistentContext = null;
@@ -308,4 +314,103 @@ export async function detectAuthOrCaptcha(page) {
   }
 
   return { blocked: false };
+}
+
+const MAX_DEBUG_SNAPSHOTS = 20;
+
+function pruneDebugSnapshots() {
+  try {
+    if (!fs.existsSync(DEBUG_DIR)) return;
+    const pngs = fs
+      .readdirSync(DEBUG_DIR)
+      .filter((f) => f.endsWith('.png'))
+      .map((name) => {
+        const full = path.join(DEBUG_DIR, name);
+        const stat = fs.statSync(full);
+        return { name, full, mtimeMs: stat.mtimeMs };
+      })
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+    if (pngs.length <= MAX_DEBUG_SNAPSHOTS) return;
+
+    for (const stale of pngs.slice(MAX_DEBUG_SNAPSHOTS)) {
+      fs.rmSync(stale.full, { force: true });
+      const jsonSidecar = stale.full.replace(/\.png$/i, '.json');
+      if (fs.existsSync(jsonSidecar)) {
+        fs.rmSync(jsonSidecar, { force: true });
+      }
+    }
+  } catch {
+    // best-effort cleanup
+  }
+}
+
+export async function captureDebugSnapshot(page, tag = 'error', extra = {}) {
+  try {
+    ensureDirectories();
+    const safeTag = String(tag || 'error')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48);
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const baseName = `${stamp}-${safeTag || 'error'}`;
+    const pngPath = path.join(DEBUG_DIR, `${baseName}.png`);
+    const jsonPath = path.join(DEBUG_DIR, `${baseName}.json`);
+
+    await page.screenshot({ path: pngPath, fullPage: false }).catch(() => {});
+
+    const domSummary = await page
+      .evaluate(() => {
+        const visibleText = (el) => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+        const isVisible = (el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        };
+
+        const dialogs = Array.from(document.querySelectorAll('div[role="dialog"]'))
+          .filter(isVisible)
+          .map((d) => visibleText(d).slice(0, 300));
+
+        const buttons = Array.from(
+          document.querySelectorAll('button, div[role="button"], a.btn, input[type="submit"]')
+        )
+          .filter(isVisible)
+          .map((b) => {
+            const r = b.getBoundingClientRect();
+            return {
+              text: (b.value || visibleText(b) || b.getAttribute('aria-label') || '').slice(0, 60),
+              x: Math.round(r.left),
+              y: Math.round(r.top),
+              w: Math.round(r.width),
+              h: Math.round(r.height)
+            };
+          })
+          .filter((b) => b.text)
+          .slice(0, 40);
+
+        return {
+          title: document.title || '',
+          viewport: { width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio },
+          activeDialogsCount: dialogs.length,
+          dialogs,
+          visibleButtons: buttons
+        };
+      })
+      .catch(() => ({}));
+
+    const payload = {
+      capturedAt: new Date().toISOString(),
+      tag: safeTag,
+      url: page.url(),
+      extra,
+      domSummary
+    };
+
+    fs.writeFileSync(jsonPath, JSON.stringify(payload, null, 2), 'utf8');
+    pruneDebugSnapshots();
+    return `data/debug/${baseName}.png`;
+  } catch {
+    return null;
+  }
 }

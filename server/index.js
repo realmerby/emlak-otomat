@@ -10,6 +10,8 @@ import {
   ensureDirectories,
   getSettings,
   updateSettings,
+  mergeSyncedFacebookGroups,
+  getFacebookSafetyStats,
   getListings,
   getListingById,
   addListing,
@@ -18,8 +20,8 @@ import {
   getJobById
 } from './store.js';
 import { build101EvlerXml } from './xmlFeed.js';
-import { testMetaConnection } from './connectors/metaGraph.js';
 import { openLoginWindow } from './connectors/browserSession.js';
+import { syncFacebookJoinedGroups } from './connectors/facebookGroups.js';
 import { startPublishJob, subscribeJob } from './publisher.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -75,34 +77,62 @@ export function createApp() {
     res.json(updated);
   });
 
-  // Meta connection test
-  app.post('/api/integrations/meta/test', async (req, res) => {
-    const current = getSettings();
-    const merged = req.body && Object.keys(req.body).length > 0 ? { ...current, ...req.body } : current;
-    const result = await testMetaConnection(merged);
-    res.json(result);
-  });
-
   // Open persistent Chrome login window
   app.post('/api/integrations/browser/login', async (req, res) => {
     const target = req.body?.target;
-    const settings = getSettings();
     try {
       if (target === 'facebook') {
         const result = await openLoginWindow('https://www.facebook.com/', 'Facebook');
+        return res.json(result);
+      }
+      if (target === 'instagram') {
+        const result = await openLoginWindow('https://www.instagram.com/', 'Instagram');
         return res.json(result);
       }
       if (target === '101evler') {
         const result = await openLoginWindow('https://www.101evler.com/', '101evler');
         return res.json(result);
       }
-      return res.status(400).json({ ok: false, message: 'Geçersiz oturum hedefi (facebook veya 101evler olmalı).' });
+      return res
+        .status(400)
+        .json({ ok: false, message: 'Geçersiz oturum hedefi (facebook, instagram veya 101evler olmalı).' });
     } catch (err) {
       return res.status(500).json({
         ok: false,
         message: `Chrome penceresi açılamadı: ${err.message}`
       });
     }
+  });
+
+  // Sync user's joined Facebook groups via persistent Chrome session
+  app.post('/api/integrations/facebook/groups/sync', async (_req, res) => {
+    try {
+      const result = await syncFacebookJoinedGroups();
+      if (!result.ok) {
+        return res.json(result);
+      }
+      const merged = mergeSyncedFacebookGroups(result.groups);
+      return res.json({
+        ok: true,
+        needsLogin: false,
+        message: `${result.groups.length} Facebook grubu bulundu (${merged.addedCount} yeni eklendi, toplam ${merged.totalCount} grup).`,
+        groups: merged.groups,
+        addedCount: merged.addedCount,
+        totalCount: merged.totalCount,
+        settings: merged.settings
+      });
+    } catch (err) {
+      return res.status(500).json({
+        ok: false,
+        needsLogin: false,
+        message: `Facebook grupları çekilemedi: ${err.message}`
+      });
+    }
+  });
+
+  // Facebook anti-ban safety stats (last 1h / 24h post counts)
+  app.get('/api/integrations/facebook/safety-stats', (_req, res) => {
+    res.json(getFacebookSafetyStats());
   });
 
   // Listings
@@ -162,8 +192,27 @@ export function createApp() {
       return res.status(404).json({ error: 'İlan bulunamadı.' });
     }
 
-    const { channels, mode = 'simulation', autoSubmit = true } = req.body || {};
-    const job = startPublishJob({ listing, channels, mode, autoSubmit });
+    const {
+      channels,
+      mode = 'simulation',
+      autoSubmit = true,
+      facebookGroupIds = null,
+      varyFacebookText = true,
+      facebookGroupCaptions = null,
+      facebookSafetyProfile = null,
+      facebookUniqueImageHash = null
+    } = req.body || {};
+    const job = startPublishJob({
+      listing,
+      channels,
+      mode,
+      autoSubmit,
+      facebookGroupIds,
+      varyFacebookText,
+      facebookGroupCaptions,
+      facebookSafetyProfile,
+      facebookUniqueImageHash
+    });
     return res.status(202).json(job);
   });
 

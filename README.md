@@ -6,8 +6,8 @@ Emlak ofisleri ve danışmanlar için tek panelden çoklu kanal otomatik ilan ya
 
 - **101evler Canlı XML Feed** (`/api/feeds/101evler.xml`) — ilan eklendiğinde veya silindiğinde otomatik güncellenir.
 - **101evler Otomatik Form (Chrome / Playwright)** — 3 adımlı sihirbaz (`Detaylar → Fotoğraflar (Dropzone) → Doping/Sosyal Medya → Onay`) için tam alan eşleştirmesi; ücretli doping/ödeme butonlarına güvenlik gereği tıklamaz.
-- **Instagram & Facebook Sayfası (Meta Graph API v21.0)** — tekli/carousel gönderi ve multipart Sayfa fotoğraf yüklemesi.
-- **Facebook Grupları (Kalıcı Chrome Oturumu)** — açık oturumunuz üzerinden seçili gruplara bekleme süreli paylaşım.
+- **Instagram (Kalıcı Chrome Oturumu)** — API anahtarı gerektirmeden tekli veya çoklu (Carousel) gönderi paylaşımı.
+- **Facebook Grupları (Kalıcı Chrome Oturumu)** — üye olunan grupları otomatik çekme, seçili gruplara AI'sız farklı metin varyasyonu, benzersiz görsel hash'i, güvenlik profilleri ve Acil Fren koruması ile paylaşım.
 
 ## Özellikler
 

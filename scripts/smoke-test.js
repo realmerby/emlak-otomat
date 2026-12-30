@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createApp } from '../server/index.js';
 import { getSettings, updateSettings } from '../server/store.js';
+import { generateFacebookGroupCaption } from '../src/utils/captionGenerator.js';
 
 // Minimal 1x1 valid PNG buffer
 const TINY_PNG = Buffer.from(
@@ -86,12 +87,35 @@ async function run() {
     assert.ok(contentType.includes('application/xml'), `Content-Type application/xml olmalı (gelen: ${contentType})`);
     console.log('✓ GET /api/feeds/101evler.xml OK');
 
-    // 5. Trigger publish job in simulation mode across all 5 channels
-    const channels = ['101evler_xml', '101evler_browser', 'instagram', 'facebook_page', 'facebook_groups'];
+    // 5. Verify zero-AI combinatorial Facebook group text variations (10 distinct groups)
+    const variants = Array.from({ length: 10 }, (_, idx) =>
+      generateFacebookGroupCaption(listing, updatedSettings, idx, { groupSeed: `grp-smoke-${idx}` })
+    );
+    const uniqueTexts = new Set(variants.map((v) => v.text));
+    assert.equal(uniqueTexts.size, 10, '10 farklı grup için 10 benzersiz metin üretilmeli');
+    console.log(`✓ Zero-AI kombinasyonlu metin varyasyonları OK (10/10 benzersiz)`);
+
+    // 5b. Verify Facebook anti-ban safety stats endpoint
+    const safetyRes = await fetch(`${baseUrl}/api/integrations/facebook/safety-stats`);
+    assert.equal(safetyRes.status, 200, 'Safety stats 200 dönmeli');
+    const safetyStats = await safetyRes.json();
+    assert.equal(typeof safetyStats.last24hCount, 'number');
+    assert.equal(typeof safetyStats.maxDailyPosts, 'number');
+    console.log('✓ GET /api/integrations/facebook/safety-stats OK');
+
+    // 6. Trigger publish job in simulation mode across all 4 active channels
+    const channels = ['101evler_xml', '101evler_browser', 'instagram', 'facebook_groups'];
     const pubRes = await fetch(`${baseUrl}/api/listings/${createdListingId}/publish`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ channels, mode: 'simulation', autoSubmit: true })
+      body: JSON.stringify({
+        channels,
+        mode: 'simulation',
+        autoSubmit: true,
+        varyFacebookText: true,
+        facebookSafetyProfile: 'safe',
+        facebookUniqueImageHash: true
+      })
     });
     assert.equal(pubRes.status, 202);
     const createdJob = await pubRes.json();
@@ -114,7 +138,7 @@ async function run() {
         `Kanal ${ch} başarılı olmalı (mevcut: ${st})`
       );
     }
-    console.log('✓ POST /api/listings/:id/publish (5 kanal simülasyon) OK');
+    console.log('✓ POST /api/listings/:id/publish (4 kanal simülasyon) OK');
 
     // 7. Static SPA serving check
     const htmlRes = await fetch(`${baseUrl}/`);

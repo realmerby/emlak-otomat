@@ -1,25 +1,35 @@
 import React, { useEffect, useState } from 'react';
 import {
   Save,
-  CheckCircle2,
   Chrome,
   Plus,
   Trash2,
   Copy,
   ExternalLink,
   ShieldAlert,
-  Link2
+  ShieldCheck,
+  Link2,
+  RefreshCw,
+  Instagram
 } from 'lucide-react';
+import { FACEBOOK_SAFETY_PROFILES } from '../utils/facebookSafety.js';
 
 export default function IntegrationsView({ settings, onSaved, notify }) {
   const [draft, setDraft] = useState(settings);
   const [saving, setSaving] = useState(false);
-  const [testingMeta, setTestingMeta] = useState(false);
-  const [metaResult, setMetaResult] = useState(null);
   const [openingTarget, setOpeningTarget] = useState(null);
+  const [syncingGroups, setSyncingGroups] = useState(false);
+  const [syncStatus, setSyncStatus] = useState(null);
+  const [fbStats, setFbStats] = useState(null);
 
   useEffect(() => {
     setDraft(settings);
+    fetch('/api/integrations/facebook/safety-stats')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setFbStats(data);
+      })
+      .catch(() => {});
   }, [settings]);
 
   const xmlUrl = `${(draft.publicBaseUrl || window.location.origin).replace(/\/+$/, '')}/api/feeds/101evler.xml`;
@@ -44,29 +54,6 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
     }
   }
 
-  async function testMeta() {
-    setTestingMeta(true);
-    setMetaResult(null);
-    try {
-      const res = await fetch('/api/integrations/meta/test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          metaAccessToken: draft.metaAccessToken,
-          facebookPageId: draft.facebookPageId,
-          instagramAccountId: draft.instagramAccountId
-        })
-      });
-      const data = await res.json();
-      setMetaResult(data);
-      notify(data.message, data.ok ? 'success' : 'error');
-    } catch (err) {
-      setMetaResult({ ok: false, message: err.message });
-    } finally {
-      setTestingMeta(false);
-    }
-  }
-
   async function openBrowserLogin(target) {
     setOpeningTarget(target);
     try {
@@ -82,6 +69,30 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
       notify(err.message, 'error');
     } finally {
       setOpeningTarget(null);
+    }
+  }
+
+  async function syncFacebookGroups() {
+    setSyncingGroups(true);
+    setSyncStatus(null);
+    try {
+      const res = await fetch('/api/integrations/facebook/groups/sync', {
+        method: 'POST'
+      });
+      const data = await res.json();
+      setSyncStatus(data);
+      if (data.ok && data.settings) {
+        setDraft(data.settings);
+        onSaved(data.settings);
+        notify(data.message);
+      } else {
+        notify(data.message || 'Gruplar çekilemedi.', 'error');
+      }
+    } catch (err) {
+      setSyncStatus({ ok: false, message: err.message });
+      notify(err.message, 'error');
+    } finally {
+      setSyncingGroups(false);
     }
   }
 
@@ -131,7 +142,7 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
         <div>
           <h1 className="page-title">Entegrasyonlar &amp; Oturumlar</h1>
           <p className="page-desc">
-            Ofis profilinizi, Meta API anahtarlarınızı, 101evler XML feed&apos;ini ve kalıcı Chrome oturumlarını buradan yönetin.
+            Ofis profilinizi, 101evler XML feed&apos;ini ve kalıcı Chrome oturumlarını (101evler, Instagram, Facebook Grupları) buradan yönetin.
           </p>
         </div>
         <button type="submit" className="btn btn-primary" disabled={saving}>
@@ -170,7 +181,7 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
             />
           </div>
           <div className="field">
-            <label>Public Base URL (Instagram &amp; XML için)</label>
+            <label>Public Base URL (101evler XML için)</label>
             <input
               className="input mono"
               placeholder="http://localhost:3456"
@@ -223,75 +234,29 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
         </div>
       </div>
 
-      {/* Meta Graph API */}
+      {/* Instagram (Persistent Chrome Session) */}
       <div className="card">
         <div className="card-header">
-          <h2 className="card-title">Meta Graph API v21.0 (Instagram &amp; Facebook Sayfası)</h2>
+          <h2 className="card-title">
+            <Instagram size={17} color="#f472b6" /> Instagram (Kalıcı Chrome Oturumu)
+          </h2>
           <button
             type="button"
-            className="btn btn-sm"
-            disabled={testingMeta}
-            onClick={testMeta}
+            className="btn btn-primary btn-sm"
+            disabled={openingTarget === 'instagram'}
+            onClick={() => openBrowserLogin('instagram')}
           >
-            <CheckCircle2 size={14} />
-            {testingMeta ? 'Test ediliyor...' : 'Bağlantıyı Test Et'}
+            <Chrome size={14} />
+            {openingTarget === 'instagram' ? 'Açılıyor...' : 'Instagram Oturumunu Aç (Chrome)'}
           </button>
         </div>
 
-        <div className="form-grid">
-          <div className="field col-span-2">
-            <label>Long-Lived Page Access Token</label>
-            <input
-              type="password"
-              className="input mono"
-              placeholder="EAAG..."
-              value={draft.metaAccessToken || ''}
-              onChange={(e) => setDraft({ ...draft, metaAccessToken: e.target.value })}
-            />
-          </div>
-          <div className="field">
-            <label>Instagram Business Account ID</label>
-            <input
-              className="input mono"
-              placeholder="17841400000000000"
-              value={draft.instagramAccountId || ''}
-              onChange={(e) => setDraft({ ...draft, instagramAccountId: e.target.value })}
-            />
-          </div>
-          <div className="field">
-            <label>Facebook Page ID</label>
-            <input
-              className="input mono"
-              placeholder="100000000000000"
-              value={draft.facebookPageId || ''}
-              onChange={(e) => setDraft({ ...draft, facebookPageId: e.target.value })}
-            />
-          </div>
-        </div>
-
-        <div className="alert alert-info" style={{ marginTop: 14 }}>
+        <div className="alert alert-info">
           <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
-            Instagram Graph API fotoğrafları herkese açık bir HTTPS URL&apos;sinden indirir. Yerel bilgisayardan canlı Instagram paylaşımı yapacaksanız Cloudflare Tunnel / ngrok URL&apos;sini yukarıdaki <strong>Public Base URL</strong> alanına yazın. Facebook Sayfası ise doğrudan dosya yüklediği için localhost üzerinden de çalışır.
+            API anahtarı veya harici sunucu gerekmez. Yukarıdaki butona tıklayıp açılan Chrome penceresinde Instagram hesabınıza <strong>bir kez</strong> giriş yapın; sonraki ilanlarınız 1080×1080 kapak kartı + diğer fotoğraflarla (tekli veya Carousel) otomatik paylaşılır.
           </div>
         </div>
-
-        {metaResult && (
-          <div
-            className={`alert ${metaResult.ok ? 'alert-success' : 'alert-danger'}`}
-            style={{ marginTop: 12 }}
-          >
-            <div>
-              <strong>{metaResult.message}</strong>
-              {metaResult.details?.facebookPage?.name && (
-                <div>Sayfa: {metaResult.details.facebookPage.name}</div>
-              )}
-              {metaResult.details?.instagramAccount?.username && (
-                <div>Instagram: @{metaResult.details.instagramAccount.username}</div>
-              )}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Facebook Groups */}
@@ -299,6 +264,15 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
         <div className="card-header">
           <h2 className="card-title">Facebook Grupları (Kalıcı Chrome Oturumu)</h2>
           <div className="row-gap">
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={syncingGroups}
+              onClick={syncFacebookGroups}
+            >
+              <RefreshCw size={14} className={syncingGroups ? 'spin' : ''} />
+              {syncingGroups ? 'Gruplar Çekiliyor...' : 'Üye Olduğum Grupları Getir'}
+            </button>
             <button
               type="button"
               className="btn btn-sm"
@@ -309,10 +283,20 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
               {openingTarget === 'facebook' ? 'Açılıyor...' : 'Facebook Oturumunu Aç (Chrome)'}
             </button>
             <button type="button" className="btn btn-sm" onClick={addGroup}>
-              <Plus size={14} /> Grup Ekle
+              <Plus size={14} /> Manuel Ekle
             </button>
           </div>
         </div>
+
+        {syncStatus && (
+          <div
+            className={`alert ${syncStatus.ok ? 'alert-success' : 'alert-warn'}`}
+            style={{ marginBottom: 14 }}
+          >
+            <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+            <div>{syncStatus.message}</div>
+          </div>
+        )}
 
         <div className="alert alert-warn" style={{ marginBottom: 14 }}>
           <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 2 }} />
@@ -321,16 +305,73 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
           </div>
         </div>
 
-        <div className="field" style={{ maxWidth: 260, marginBottom: 14 }}>
-          <label>Gruplar arası bekleme süresi (saniye)</label>
-          <input
-            type="number"
-            min="5"
-            max="300"
-            className="input mono"
-            value={draft.groupDelaySeconds ?? 15}
-            onChange={(e) => setDraft({ ...draft, groupDelaySeconds: Number(e.target.value) })}
-          />
+        <div className="form-grid" style={{ marginBottom: 14 }}>
+          <div className="field">
+            <label>Varsayılan Ban Koruma Profili</label>
+            <select
+              className="select"
+              value={draft.facebookSafetyProfile || 'safe'}
+              onChange={(e) => setDraft({ ...draft, facebookSafetyProfile: e.target.value })}
+            >
+              {Object.values(FACEBOOK_SAFETY_PROFILES).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label} ({p.minDelaySec}–{p.maxDelaySec} sn)
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label>Günlük Maksimum Grup Paylaşımı</label>
+            <input
+              type="number"
+              min="1"
+              max="100"
+              className="input mono"
+              value={draft.facebookMaxDailyPosts ?? 20}
+              onChange={(e) => setDraft({ ...draft, facebookMaxDailyPosts: Number(e.target.value) })}
+            />
+          </div>
+          <div className="field">
+            <label>Aynı İlan → Aynı Grup Tekrar Koruması (saat)</label>
+            <input
+              type="number"
+              min="0"
+              max="168"
+              className="input mono"
+              value={draft.facebookDuplicateCooldownHours ?? 24}
+              onChange={(e) =>
+                setDraft({ ...draft, facebookDuplicateCooldownHours: Number(e.target.value) })
+              }
+            />
+          </div>
+          <div className="field">
+            <label>Hızlı/Test Modu Temel Bekleme (saniye)</label>
+            <input
+              type="number"
+              min="5"
+              max="300"
+              className="input mono"
+              value={draft.groupDelaySeconds ?? 15}
+              onChange={(e) => setDraft({ ...draft, groupDelaySeconds: Number(e.target.value) })}
+            />
+          </div>
+        </div>
+
+        <div className="row-between" style={{ marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+          <label className="row-gap" style={{ fontSize: 12.5, color: 'var(--text-muted)', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={draft.facebookUniqueImageHash !== false}
+              onChange={(e) => setDraft({ ...draft, facebookUniqueImageHash: e.target.checked })}
+              style={{ accentColor: '#10b981' }}
+            />
+            Her grup için fotoğraflara benzersiz dosya hash&apos;i ve sıra uygula (kopya içerik koruması)
+          </label>
+          {fbStats && (
+            <span className="badge badge-success">
+              <ShieldCheck size={12} /> Son 24 saat: {fbStats.last24hCount}/{draft.facebookMaxDailyPosts ?? 20} • Son 1 saat: {fbStats.lastHourCount}
+            </span>
+          )}
         </div>
 
         <div className="stack" style={{ gap: 10 }}>

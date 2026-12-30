@@ -10,11 +10,12 @@ const DEFAULT_SETTINGS = {
   agentName: '',
   phone: '+90 533 000 00 00',
   publicBaseUrl: 'http://localhost:3456',
-  metaAccessToken: '',
-  instagramAccountId: '',
-  facebookPageId: '',
   evler101PostUrl: 'https://www.101evler.com/hesabim/ilan-ver/adim1',
   groupDelaySeconds: 15,
+  facebookSafetyProfile: 'safe',
+  facebookMaxDailyPosts: 20,
+  facebookDuplicateCooldownHours: 24,
+  facebookUniqueImageHash: true,
   facebookGroups: []
 };
 
@@ -155,6 +156,7 @@ export default function App() {
         {tab === 'studio' && (
           <ListingStudio
             settings={settings}
+            onSettingsUpdated={setSettings}
             onPublished={handlePublished}
             notify={notify}
           />
