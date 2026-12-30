@@ -58,14 +58,15 @@ export default function PortfolioView({ listings, onDeleted, onRepublish, notify
     <div>
       <div className="page-header">
         <div>
+          <div className="page-eyebrow">Kayıtlı İlanlar</div>
           <h1 className="page-title">Portföy</h1>
           <p className="page-desc">
-            Kaydedilen tüm ilanlar canlı 101evler XML feed&apos;inde otomatik yayınlanır.
+            Kaydedilen tüm ilanlar canlı 101evler XML feed&apos;inde otomatik olarak güncel tutulur.
           </p>
         </div>
 
         <div className="row-gap">
-          <div className="mode-switch" style={{ width: 250 }}>
+          <div className="mode-switch" style={{ width: 210 }}>
             <button
               type="button"
               className={`mode-btn ${quickMode === 'simulation' ? 'active-sim' : ''}`}
@@ -82,28 +83,31 @@ export default function PortfolioView({ listings, onDeleted, onRepublish, notify
             </button>
           </div>
           <a href="/api/feeds/101evler.xml" target="_blank" rel="noreferrer" className="btn btn-sm">
-            <ExternalLink size={14} /> Canlı XML&apos;i Aç
+            <ExternalLink size={13} /> XML Feed
           </a>
         </div>
       </div>
 
       {listings.length === 0 ? (
         <div className="card empty-state">
-          <Home size={38} color="#334155" />
+          <Home size={34} strokeWidth={1.5} color="var(--text-dim)" />
           <h3>Henüz kayıtlı ilan yok</h3>
           <p>Yeni İlan sekmesinden ilk portföyünüzü ekleyip tüm kanallara dağıtabilirsiniz.</p>
         </div>
       ) : (
         <div className="portfolio-grid">
           {listings.map((item) => {
-            const cover = item.images?.find((img) => img.isCover) || item.images?.[0];
+            const cover =
+              item.images?.find((img) => img.isCover && !img.isSocialCard) ||
+              item.images?.find((img) => !img.isSocialCard) ||
+              item.images?.[0];
             return (
               <div key={item.id} className="listing-card">
                 <div className="listing-cover">
                   {cover ? (
                     <img src={cover.url} alt={item.title} />
                   ) : (
-                    <Home size={36} color="#334155" />
+                    <Home size={32} strokeWidth={1.5} color="var(--text-dim)" />
                   )}
                   <span className="listing-cover-tag">{item.transactionType}</span>
                 </div>
@@ -112,17 +116,26 @@ export default function PortfolioView({ listings, onDeleted, onRepublish, notify
                   <div className="listing-price">{formatPrice(item.price, item.currency)}</div>
                   <h3 className="listing-title">{item.title}</h3>
                   <div className="listing-specs">
-                    {[item.rooms, item.areaSqm ? `${item.areaSqm} m²` : null, [item.district, item.city].filter(Boolean).join(', ')]
+                    {[
+                      item.rooms,
+                      item.areaSqm ? `${item.areaSqm} m²` : null,
+                      [item.district, item.city].filter(Boolean).join(', ')
+                    ]
                       .filter(Boolean)
-                      .join(' • ')}
+                      .join(' · ')}
                   </div>
 
-                  <div className="row-gap" style={{ gap: 6, marginTop: 4 }}>
+                  <div className="row-gap" style={{ gap: 5, marginTop: 4 }}>
                     {CHANNEL_META.map((ch) => {
                       const info = statusBadge(item.channelStatus?.[ch.id]?.status);
                       return (
-                        <span key={ch.id} className={`badge ${info.cls}`} title={item.channelStatus?.[ch.id]?.summary || ch.label}>
-                          {ch.id.replace('_browser', '').replace('_xml', ' XML').replace('_page', ' Sayfa').replace('_groups', ' Grup')}: {info.text}
+                        <span
+                          key={ch.id}
+                          className={`badge ${info.cls}`}
+                          style={{ fontSize: 10.5 }}
+                          title={item.channelStatus?.[ch.id]?.summary || ch.label}
+                        >
+                          {ch.shortLabel}: {info.text}
                         </span>
                       );
                     })}

@@ -13,24 +13,60 @@ import { CHANNEL_META } from './ListingStudio.jsx';
 function renderBadge(status) {
   switch (status) {
     case 'published':
-      return <span className="badge badge-success"><CheckCircle2 size={12} /> Yayında</span>;
+      return (
+        <span className="badge badge-success">
+          <CheckCircle2 size={12} /> Yayında
+        </span>
+      );
     case 'simulated':
-      return <span className="badge badge-sim"><CheckCircle2 size={12} /> Test Başarılı</span>;
+      return (
+        <span className="badge badge-sim">
+          <CheckCircle2 size={12} /> Test OK
+        </span>
+      );
     case 'ready_for_review':
-      return <span className="badge badge-warn"><AlertTriangle size={12} /> Onay Bekliyor</span>;
+      return (
+        <span className="badge badge-warn">
+          <AlertTriangle size={12} /> Onay Bekliyor
+        </span>
+      );
     case 'needs_login':
-      return <span className="badge badge-warn"><AlertTriangle size={12} /> Giriş Gerekli</span>;
+      return (
+        <span className="badge badge-warn">
+          <AlertTriangle size={12} /> Giriş Gerekli
+        </span>
+      );
     case 'running':
-      return <span className="badge badge-sim"><Loader2 size={12} className="spin" /> Çalışıyor</span>;
+      return (
+        <span className="badge badge-sim">
+          <Loader2 size={12} className="spin" /> Çalışıyor
+        </span>
+      );
     case 'error':
     case 'failed':
-      return <span className="badge badge-danger"><XCircle size={12} /> Hata</span>;
+      return (
+        <span className="badge badge-danger">
+          <XCircle size={12} /> Hata
+        </span>
+      );
     case 'completed':
-      return <span className="badge badge-success"><CheckCircle2 size={12} /> Tamamlandı</span>;
+      return (
+        <span className="badge badge-success">
+          <CheckCircle2 size={12} /> Tamamlandı
+        </span>
+      );
     case 'partial':
-      return <span className="badge badge-warn"><AlertTriangle size={12} /> Kısmi</span>;
+      return (
+        <span className="badge badge-warn">
+          <AlertTriangle size={12} /> Kısmi
+        </span>
+      );
     default:
-      return <span className="badge badge-muted"><Clock size={12} /> Bekliyor</span>;
+      return (
+        <span className="badge badge-muted">
+          <Clock size={12} /> Bekliyor
+        </span>
+      );
   }
 }
 
@@ -74,24 +110,26 @@ export default function PublishCenter({ jobs, activeJobId, onSelectJob, onJobUpd
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Yayın Merkezi &amp; Canlı Loglar</h1>
+          <div className="page-eyebrow">İşlem Takibi</div>
+          <h1 className="page-title">Yayın Merkezi</h1>
           <p className="page-desc">
-            Her platformdaki otomatik yükleme ve gönderim adımlarını anlık olarak takip edin.
+            Her platformdaki yükleme, form eşleştirme ve güvenlik adımlarını canlı olarak izleyin.
           </p>
         </div>
       </div>
 
       {jobs.length === 0 ? (
         <div className="card empty-state">
-          <Activity size={38} color="#334155" />
+          <Activity size={34} strokeWidth={1.5} color="var(--text-dim)" />
           <h3>Henüz yayın görevi çalıştırılmadı</h3>
-          <p>Yeni İlan sekmesinden bir ilan kaydedip paylaşımı başlattığınızda loglar burada akar.</p>
+          <p>Yeni İlan sekmesinden bir ilan kaydedip paylaşımı başlattığınızda kayıtlar burada görünür.</p>
         </div>
       ) : (
         <div className="jobs-layout">
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">Geçmiş Görevler ({jobs.length})</h2>
+          <div className="card" style={{ padding: 14 }}>
+            <div className="card-header" style={{ padding: '4px 4px 0', marginBottom: 10 }}>
+              <h2 className="card-title">Görev Geçmişi</h2>
+              <span className="badge badge-muted tabular">{jobs.length}</span>
             </div>
             <div className="job-list">
               {jobs.map((job) => (
@@ -101,17 +139,17 @@ export default function PublishCenter({ jobs, activeJobId, onSelectJob, onJobUpd
                   className={`job-item ${selectedJob?.id === job.id ? 'active' : ''}`}
                   onClick={() => onSelectJob(job.id)}
                 >
-                  <div className="row-between" style={{ marginBottom: 5 }}>
-                    <span className="badge badge-muted" style={{ fontSize: 10 }}>
+                  <div className="row-between" style={{ marginBottom: 6 }}>
+                    <span className={`badge ${job.mode === 'live' ? 'badge-accent' : 'badge-muted'}`} style={{ fontSize: 10 }}>
                       {job.mode === 'live' ? 'CANLI' : 'TEST'}
                     </span>
                     {renderBadge(job.status)}
                   </div>
-                  <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 3, color: 'var(--text)' }}>
                     {job.listingTitle}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
-                    {new Date(job.createdAt).toLocaleString('tr-TR')} • {job.channels.length} kanal
+                  <div className="tabular" style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+                    {new Date(job.createdAt).toLocaleString('tr-TR')} · {job.channels.length} kanal
                   </div>
                 </button>
               ))}
@@ -123,12 +161,12 @@ export default function PublishCenter({ jobs, activeJobId, onSelectJob, onJobUpd
               <div className="card">
                 <div className="row-between" style={{ flexWrap: 'wrap' }}>
                   <div>
-                    <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>
+                    <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, letterSpacing: '-0.02em' }}>
                       {selectedJob.listingTitle}
                     </h2>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 4 }}>
-                      Görev ID: <span className="mono">{selectedJob.id}</span> •{' '}
-                      {selectedJob.mode === 'live' ? 'Canlı Yayın' : 'Test / Simülasyon'} •{' '}
+                    <div className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                      <span className="mono">{selectedJob.id}</span> ·{' '}
+                      {selectedJob.mode === 'live' ? 'Canlı Yayın' : 'Test / Simülasyon'} ·{' '}
                       {selectedJob.autoSubmit ? 'Tam Otomatik' : 'Onay Modu'}
                     </div>
                   </div>
@@ -141,21 +179,16 @@ export default function PublishCenter({ jobs, activeJobId, onSelectJob, onJobUpd
                 const res = selectedJob.results?.[chId] || { status: 'pending', summary: '', steps: [] };
                 return (
                   <div key={chId} className="card">
-                    <div className="card-header" style={{ marginBottom: 10 }}>
+                    <div className="card-header" style={{ marginBottom: 12 }}>
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: 14.5 }}>{meta.label}</div>
+                        <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text)' }}>{meta.label}</div>
                         <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
                           {res.summary}
                         </div>
                       </div>
                       <div className="row-gap">
                         {res.externalUrl && (
-                          <a
-                            href={res.externalUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="btn btn-sm"
-                          >
+                          <a href={res.externalUrl} target="_blank" rel="noreferrer" className="btn btn-sm">
                             <ExternalLink size={12} /> Aç
                           </a>
                         )}

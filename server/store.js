@@ -33,6 +33,9 @@ export function createDefaultState() {
       facebookSafetyProfile: 'safe',
       facebookMaxDailyPosts: 20,
       facebookDuplicateCooldownHours: 24,
+      facebookMarketplaceMaxDailyPosts: 4,
+      facebookMarketplaceDuplicateCooldownHours: 72,
+      facebookFeedMaxDailyPosts: 3,
       facebookUniqueImageHash: true,
       facebookGroups: [
         {
@@ -131,6 +134,24 @@ export function updateSettings(partial = {}) {
   if (partial.facebookDuplicateCooldownHours !== undefined) {
     const parsed = Number(partial.facebookDuplicateCooldownHours);
     next.facebookDuplicateCooldownHours = Number.isFinite(parsed) ? Math.max(0, Math.min(168, Math.round(parsed))) : 24;
+  }
+  if (partial.facebookMarketplaceMaxDailyPosts !== undefined) {
+    const parsed = Number(partial.facebookMarketplaceMaxDailyPosts);
+    next.facebookMarketplaceMaxDailyPosts = Number.isFinite(parsed)
+      ? Math.max(1, Math.min(30, Math.round(parsed)))
+      : 4;
+  }
+  if (partial.facebookMarketplaceDuplicateCooldownHours !== undefined) {
+    const parsed = Number(partial.facebookMarketplaceDuplicateCooldownHours);
+    next.facebookMarketplaceDuplicateCooldownHours = Number.isFinite(parsed)
+      ? Math.max(0, Math.min(336, Math.round(parsed)))
+      : 72;
+  }
+  if (partial.facebookFeedMaxDailyPosts !== undefined) {
+    const parsed = Number(partial.facebookFeedMaxDailyPosts);
+    next.facebookFeedMaxDailyPosts = Number.isFinite(parsed)
+      ? Math.max(1, Math.min(20, Math.round(parsed)))
+      : 3;
   }
   if (typeof partial.facebookUniqueImageHash === 'boolean') {
     next.facebookUniqueImageHash = partial.facebookUniqueImageHash;
@@ -367,18 +388,56 @@ export function saveJobUpdate() {
   saveState();
 }
 
-export function recordFacebookGroupPost({ listingId, listingTitle, groupId, groupUrl, groupName, status }) {
+export function buildListingFingerprint(listing = {}) {
+  const clean = (v) =>
+    String(v || '')
+      .toLocaleLowerCase('tr-TR')
+      .replace(/ğ/g, 'g')
+      .replace(/ü/g, 'u')
+      .replace(/ş/g, 's')
+      .replace(/ı/g, 'i')
+      .replace(/ö/g, 'o')
+      .replace(/ç/g, 'c')
+      .replace(/[^a-z0-9]+/g, '')
+      .trim();
+
+  return [
+    clean(listing.title),
+    Math.round(Number(listing.price) || 0),
+    clean(listing.city),
+    clean(listing.district),
+    clean(listing.rooms)
+  ].join('|');
+}
+
+export function recordFacebookPost({
+  channel = 'group',
+  listingId,
+  listingTitle,
+  listingFingerprint = '',
+  targetId = '',
+  targetUrl = '',
+  targetName = '',
+  status = 'published'
+}) {
   const state = loadState();
   if (!Array.isArray(state.facebookPostHistory)) {
     state.facebookPostHistory = [];
   }
+  const normalizedTargetUrl = channel === 'group' ? normalizeFacebookGroupUrl(targetUrl) : String(targetUrl || '').trim();
   state.facebookPostHistory.unshift({
     id: `fbp-${crypto.randomUUID().slice(0, 8)}`,
+    channel,
     listingId: String(listingId || ''),
     listingTitle: String(listingTitle || ''),
-    groupId: String(groupId || ''),
-    groupUrl: normalizeFacebookGroupUrl(groupUrl || ''),
-    groupName: String(groupName || ''),
+    listingFingerprint: String(listingFingerprint || ''),
+    targetId: String(targetId || ''),
+    targetUrl: normalizedTargetUrl,
+    targetName: String(targetName || ''),
+    // Backward-compatible group fields
+    groupId: channel === 'group' ? String(targetId || '') : '',
+    groupUrl: channel === 'group' ? normalizedTargetUrl : '',
+    groupName: channel === 'group' ? String(targetName || '') : '',
     status: status || 'published',
     postedAt: new Date().toISOString()
   });
@@ -386,6 +445,18 @@ export function recordFacebookGroupPost({ listingId, listingTitle, groupId, grou
     state.facebookPostHistory = state.facebookPostHistory.slice(0, 500);
   }
   saveState();
+}
+
+export function recordFacebookGroupPost({ listingId, listingTitle, groupId, groupUrl, groupName, status }) {
+  return recordFacebookPost({
+    channel: 'group',
+    listingId,
+    listingTitle,
+    targetId: groupId,
+    targetUrl: groupUrl,
+    targetName: groupName,
+    status
+  });
 }
 
 export function getFacebookSafetyStats(settingsOverride = null) {
@@ -398,17 +469,30 @@ export function getFacebookSafetyStats(settingsOverride = null) {
 
   let lastHourCount = 0;
   let last24hCount = 0;
+  const byChannel = {
+    group: { lastHour: 0, last24h: 0 },
+    marketplace: { lastHour: 0, last24h: 0 },
+    feed: { lastHour: 0, last24h: 0 }
+  };
   const recentGroupPosts = {};
 
   for (const entry of history) {
     const ts = Date.parse(entry.postedAt || '');
     if (!Number.isFinite(ts)) continue;
-    if (ts >= oneHourAgo) lastHourCount++;
+    const ch = entry.channel === 'marketplace' || entry.channel === 'feed' ? entry.channel : 'group';
+
+    if (ts >= oneHourAgo) {
+      lastHourCount++;
+      byChannel[ch].lastHour++;
+    }
     if (ts >= oneDayAgo) {
       last24hCount++;
-      const key = (entry.groupUrl || '').toLowerCase();
-      if (key && !recentGroupPosts[key]) {
-        recentGroupPosts[key] = entry.postedAt;
+      byChannel[ch].last24h++;
+      if (ch === 'group') {
+        const key = (entry.groupUrl || entry.targetUrl || '').toLowerCase();
+        if (key && !recentGroupPosts[key]) {
+          recentGroupPosts[key] = entry.postedAt;
+        }
       }
     }
   }
@@ -416,8 +500,12 @@ export function getFacebookSafetyStats(settingsOverride = null) {
   return {
     lastHourCount,
     last24hCount,
+    byChannel,
     maxDailyPosts: Number(settings.facebookMaxDailyPosts) || 20,
     duplicateCooldownHours: Number(settings.facebookDuplicateCooldownHours ?? 24),
+    marketplaceMaxDailyPosts: Number(settings.facebookMarketplaceMaxDailyPosts) || 4,
+    marketplaceDuplicateCooldownHours: Number(settings.facebookMarketplaceDuplicateCooldownHours ?? 72),
+    feedMaxDailyPosts: Number(settings.facebookFeedMaxDailyPosts) || 3,
     safetyProfile: settings.facebookSafetyProfile || 'safe',
     uniqueImageHash: settings.facebookUniqueImageHash !== false,
     recentGroupPosts
@@ -433,11 +521,54 @@ export function findRecentDuplicateGroupPost(listingId, groupUrl, cooldownHours 
   const cutoff = Date.now() - hours * 60 * 60 * 1000;
 
   for (const entry of history) {
+    if (entry.channel && entry.channel !== 'group') continue;
     const ts = Date.parse(entry.postedAt || '');
     if (!Number.isFinite(ts) || ts < cutoff) continue;
-    const sameGroup = (entry.groupUrl || '').toLowerCase() === normTarget;
+    const sameGroup = (entry.groupUrl || entry.targetUrl || '').toLowerCase() === normTarget;
     const sameListing = listingId && entry.listingId === listingId;
     if (sameGroup && sameListing) {
+      return entry;
+    }
+  }
+  return null;
+}
+
+export function findRecentDuplicateMarketplacePost(listing, cooldownHours = 72) {
+  const hours = Number(cooldownHours);
+  if (!Number.isFinite(hours) || hours <= 0 || !listing) return null;
+  const state = loadState();
+  const history = Array.isArray(state.facebookPostHistory) ? state.facebookPostHistory : [];
+  const targetFp = buildListingFingerprint(listing);
+  const cutoff = Date.now() - hours * 60 * 60 * 1000;
+
+  for (const entry of history) {
+    if (entry.channel !== 'marketplace') continue;
+    const ts = Date.parse(entry.postedAt || '');
+    if (!Number.isFinite(ts) || ts < cutoff) continue;
+    const sameId = listing.id && entry.listingId === listing.id;
+    const sameFp = targetFp && entry.listingFingerprint && entry.listingFingerprint === targetFp;
+    if (sameId || sameFp) {
+      return entry;
+    }
+  }
+  return null;
+}
+
+export function findRecentDuplicateFeedPost(listing, cooldownHours = 24) {
+  const hours = Number(cooldownHours);
+  if (!Number.isFinite(hours) || hours <= 0 || !listing) return null;
+  const state = loadState();
+  const history = Array.isArray(state.facebookPostHistory) ? state.facebookPostHistory : [];
+  const targetFp = buildListingFingerprint(listing);
+  const cutoff = Date.now() - hours * 60 * 60 * 1000;
+
+  for (const entry of history) {
+    if (entry.channel !== 'feed') continue;
+    const ts = Date.parse(entry.postedAt || '');
+    if (!Number.isFinite(ts) || ts < cutoff) continue;
+    const sameId = listing.id && entry.listingId === listing.id;
+    const sameFp = targetFp && entry.listingFingerprint && entry.listingFingerprint === targetFp;
+    if (sameId || sameFp) {
       return entry;
     }
   }

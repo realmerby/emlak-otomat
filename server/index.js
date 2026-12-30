@@ -199,6 +199,8 @@ export function createApp() {
       facebookGroupIds = null,
       varyFacebookText = true,
       facebookGroupCaptions = null,
+      facebookMarketplaceCaption = '',
+      facebookFeedCaption = '',
       facebookSafetyProfile = null,
       facebookUniqueImageHash = null
     } = req.body || {};
@@ -210,6 +212,8 @@ export function createApp() {
       facebookGroupIds,
       varyFacebookText,
       facebookGroupCaptions,
+      facebookMarketplaceCaption,
+      facebookFeedCaption,
       facebookSafetyProfile,
       facebookUniqueImageHash
     });

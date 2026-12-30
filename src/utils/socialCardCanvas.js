@@ -27,8 +27,8 @@ export async function createBrandedSocialCard(imageFileOrUrl, listing = {}, sett
   canvas.height = size;
   const ctx = canvas.getContext('2d');
 
-  // Background fill
-  ctx.fillStyle = '#090f17';
+  // Matte obsidian backdrop
+  ctx.fillStyle = '#141413';
   ctx.fillRect(0, 0, size, size);
 
   let objectUrl = null;
@@ -48,119 +48,112 @@ export async function createBrandedSocialCard(imageFileOrUrl, listing = {}, sett
     const dy = (size - drawH) / 2;
     ctx.drawImage(img, dx, dy, drawW, drawH);
   } catch {
-    // Fallback gradient if image couldn't be drawn
     const grad = ctx.createLinearGradient(0, 0, size, size);
-    grad.addColorStop(0, '#0f172a');
-    grad.addColorStop(1, '#064e3b');
+    grad.addColorStop(0, '#1c1b19');
+    grad.addColorStop(1, '#2b2620');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
   } finally {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
 
-  // Top & bottom subtle dark scrims for crisp readability
-  const topGrad = ctx.createLinearGradient(0, 0, 0, 220);
-  topGrad.addColorStop(0, 'rgba(6, 10, 16, 0.72)');
-  topGrad.addColorStop(1, 'rgba(6, 10, 16, 0)');
+  // Editorial warm-obsidian scrims for crisp contrast
+  const topGrad = ctx.createLinearGradient(0, 0, 0, 210);
+  topGrad.addColorStop(0, 'rgba(20, 20, 19, 0.56)');
+  topGrad.addColorStop(1, 'rgba(20, 20, 19, 0)');
   ctx.fillStyle = topGrad;
-  ctx.fillRect(0, 0, size, 220);
+  ctx.fillRect(0, 0, size, 210);
 
-  const bottomGrad = ctx.createLinearGradient(0, 560, 0, size);
-  bottomGrad.addColorStop(0, 'rgba(6, 10, 16, 0)');
-  bottomGrad.addColorStop(0.5, 'rgba(6, 10, 16, 0.76)');
-  bottomGrad.addColorStop(1, 'rgba(6, 10, 16, 0.96)');
+  const bottomGrad = ctx.createLinearGradient(0, 520, 0, size);
+  bottomGrad.addColorStop(0, 'rgba(20, 20, 19, 0)');
+  bottomGrad.addColorStop(0.48, 'rgba(20, 20, 19, 0.72)');
+  bottomGrad.addColorStop(1, 'rgba(20, 20, 19, 0.94)');
   ctx.fillStyle = bottomGrad;
-  ctx.fillRect(0, 560, size, 520);
+  ctx.fillRect(0, 520, size, 560);
 
-  // Subtle emerald border accent
-  ctx.strokeStyle = 'rgba(16, 185, 129, 0.45)';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(18, 18, size - 36, size - 36);
+  // Thin architectural champagne-gold hairline frame
+  ctx.strokeStyle = 'rgba(212, 175, 106, 0.52)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(26, 26, size - 52, size - 52);
 
   // Transaction pill (SATILIK / KİRALIK)
-  const isSale = listing.transactionType !== 'Kiralık';
-  const badgeText = isSale ? 'SATILIK' : 'KİRALIK';
-  ctx.font = '800 30px "Plus Jakarta Sans", sans-serif';
-  const badgeW = ctx.measureText(badgeText).width + 58;
-  drawRoundedRect(ctx, 48, 48, badgeW, 60, 30);
-  ctx.fillStyle = isSale ? '#10b981' : '#f59e0b';
+  const isSale = listing.transactionType === 'Satılık' || !listing.transactionType;
+  const badgeText = String(listing.transactionType || 'SATILIK').toUpperCase();
+  ctx.font = '600 22px "Inter", -apple-system, sans-serif';
+  const badgeW = ctx.measureText(badgeText).width + 48;
+  drawRoundedRect(ctx, 56, 56, badgeW, 50, 6);
+  ctx.fillStyle = isSale ? '#141413' : '#8c6239';
   ctx.fill();
-  ctx.fillStyle = '#04120c';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = '#f7f6f3';
   ctx.textBaseline = 'middle';
-  ctx.fillText(badgeText, 77, 79);
+  ctx.fillText(badgeText, 80, 82);
 
   // Property type pill (top right)
   const typeText = String(listing.propertyType || 'Daire').toUpperCase();
-  ctx.font = '700 24px "Plus Jakarta Sans", sans-serif';
-  const typeW = ctx.measureText(typeText).width + 48;
-  drawRoundedRect(ctx, size - typeW - 48, 52, typeW, 52, 26);
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+  ctx.font = '500 20px "Inter", -apple-system, sans-serif';
+  const typeW = ctx.measureText(typeText).width + 42;
+  drawRoundedRect(ctx, size - typeW - 56, 56, typeW, 50, 6);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillText(typeText, size - typeW - 24, 79);
+  ctx.fillStyle = '#141413';
+  ctx.fillText(typeText, size - typeW - 35, 82);
 
-  // Price tag
+  // Price tag (champagne gold)
   const priceText = formatPrice(listing.price, listing.currency);
-  ctx.font = '800 66px "Plus Jakarta Sans", sans-serif';
-  ctx.fillStyle = '#34d399';
+  ctx.font = '700 64px "Inter", -apple-system, sans-serif';
+  ctx.fillStyle = '#d4af6a';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(priceText, 54, 800);
+  ctx.fillText(priceText, 56, 792);
 
-  // Title (clamped nicely to 1 line)
-  const titleText = listing.title?.trim() || `${listing.city || 'Girne'} ${badgeText} ${listing.propertyType || ''}`;
-  ctx.font = '700 36px "Plus Jakarta Sans", sans-serif';
+  // Title (single clean line)
+  const titleText =
+    listing.title?.trim() || `${listing.city || 'Girne'} ${badgeText} ${listing.propertyType || ''}`;
+  ctx.font = '600 33px "Inter", -apple-system, sans-serif';
   ctx.fillStyle = '#ffffff';
-  const maxTitleW = size - 108;
+  const maxTitleW = size - 112;
   let displayTitle = titleText;
   while (ctx.measureText(displayTitle).width > maxTitleW && displayTitle.length > 6) {
     displayTitle = displayTitle.slice(0, -1);
   }
   if (displayTitle !== titleText) displayTitle += '…';
-  ctx.fillText(displayTitle, 54, 862);
+  ctx.fillText(displayTitle, 56, 850);
 
-  // Specs row
+  // Clean architectural specs line
   const specItems = [
     listing.rooms || null,
     listing.areaSqm ? `${listing.areaSqm} m²` : null,
     [listing.district, listing.city].filter(Boolean).join(', ') || null
   ].filter(Boolean);
 
-  let sx = 54;
-  ctx.font = '600 26px "Plus Jakarta Sans", sans-serif';
-  ctx.textBaseline = 'middle';
-  for (const item of specItems) {
-    const w = ctx.measureText(item).width + 36;
-    drawRoundedRect(ctx, sx, 892, w, 48, 12);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.fill();
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillText(item, sx + 18, 916);
-    sx += w + 14;
-    if (sx > size - 200) break;
+  if (specItems.length > 0) {
+    ctx.font = '500 23px "Inter", -apple-system, sans-serif';
+    ctx.fillStyle = 'rgba(247, 246, 243, 0.82)';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(specItems.join('   ·   '), 56, 902);
   }
 
-  // Footer divider
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-  ctx.lineWidth = 2;
+  // Footer hairline divider
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(54, 968);
-  ctx.lineTo(size - 54, 968);
+  ctx.moveTo(56, 954);
+  ctx.lineTo(size - 56, 954);
   ctx.stroke();
 
   // Agency name + phone
-  ctx.font = '700 26px "Plus Jakarta Sans", sans-serif';
-  ctx.fillStyle = '#f8fafc';
+  ctx.font = '600 24px "Inter", -apple-system, sans-serif';
+  ctx.fillStyle = '#f7f6f3';
   ctx.textBaseline = 'middle';
-  ctx.fillText(settings.agencyName || 'EmlakOtomat', 54, 1004);
+  ctx.fillText(settings.agencyName || 'EmlakOtomat', 56, 996);
 
   if (settings.phone) {
-    ctx.font = '700 26px "JetBrains Mono", monospace';
-    ctx.fillStyle = '#34d399';
+    ctx.font = '500 23px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#d4af6a';
     const phoneW = ctx.measureText(settings.phone).width;
-    ctx.fillText(settings.phone, size - phoneW - 54, 1004);
+    ctx.fillText(settings.phone, size - phoneW - 56, 996);
   }
 
   return new Promise((resolve, reject) => {
@@ -170,7 +163,7 @@ export async function createBrandedSocialCard(imageFileOrUrl, listing = {}, sett
         const file = new File([blob], `emlak-kart-${Date.now()}.jpg`, { type: 'image/jpeg' });
         resolve({
           file,
-          dataUrl: canvas.toDataURL('image/jpeg', 0.85)
+          dataUrl: canvas.toDataURL('image/jpeg', 0.86)
         });
       },
       'image/jpeg',

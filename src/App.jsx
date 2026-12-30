@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Building2, PlusCircle, LayoutGrid, Activity, Settings } from 'lucide-react';
+import { Building2, PlusCircle, LayoutGrid, Activity, Settings, ArrowUpRight } from 'lucide-react';
 import ListingStudio from './components/ListingStudio.jsx';
 import PortfolioView from './components/PortfolioView.jsx';
 import PublishCenter from './components/PublishCenter.jsx';
@@ -15,6 +15,9 @@ const DEFAULT_SETTINGS = {
   facebookSafetyProfile: 'safe',
   facebookMaxDailyPosts: 20,
   facebookDuplicateCooldownHours: 24,
+  facebookMarketplaceMaxDailyPosts: 4,
+  facebookMarketplaceDuplicateCooldownHours: 72,
+  facebookFeedMaxDailyPosts: 3,
   facebookUniqueImageHash: true,
   facebookGroups: []
 };
@@ -90,64 +93,66 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-icon">
-            <Building2 size={21} />
+            <Building2 size={18} strokeWidth={1.8} />
           </div>
           <div>
             <div className="brand-name">EmlakOtomat</div>
-            <div className="brand-sub">Çoklu Kanal Yayın Motoru</div>
+            <div className="brand-sub">İlan Dağıtım Paneli</div>
           </div>
         </div>
 
-        <nav className="nav-list">
-          <button
-            type="button"
-            className={`nav-btn ${tab === 'studio' ? 'active' : ''}`}
-            onClick={() => setTab('studio')}
-          >
-            <PlusCircle size={18} />
-            Yeni İlan &amp; Paylaş
-          </button>
+        <div>
+          <div className="nav-section-label">Çalışma Alanı</div>
+          <nav className="nav-list">
+            <button
+              type="button"
+              className={`nav-btn ${tab === 'studio' ? 'active' : ''}`}
+              onClick={() => setTab('studio')}
+            >
+              <PlusCircle size={16} strokeWidth={1.8} />
+              Yeni İlan &amp; Yayın
+            </button>
 
-          <button
-            type="button"
-            className={`nav-btn ${tab === 'portfolio' ? 'active' : ''}`}
-            onClick={() => setTab('portfolio')}
-          >
-            <LayoutGrid size={18} />
-            Portföy
-            <span className="nav-badge">{listings.length}</span>
-          </button>
+            <button
+              type="button"
+              className={`nav-btn ${tab === 'portfolio' ? 'active' : ''}`}
+              onClick={() => setTab('portfolio')}
+            >
+              <LayoutGrid size={16} strokeWidth={1.8} />
+              Portföy
+              <span className="nav-badge">{listings.length}</span>
+            </button>
 
-          <button
-            type="button"
-            className={`nav-btn ${tab === 'jobs' ? 'active' : ''}`}
-            onClick={() => setTab('jobs')}
-          >
-            <Activity size={18} />
-            Yayın Merkezi
-            <span className="nav-badge">{jobs.length}</span>
-          </button>
+            <button
+              type="button"
+              className={`nav-btn ${tab === 'jobs' ? 'active' : ''}`}
+              onClick={() => setTab('jobs')}
+            >
+              <Activity size={16} strokeWidth={1.8} />
+              Yayın Merkezi
+              <span className="nav-badge">{jobs.length}</span>
+            </button>
 
-          <button
-            type="button"
-            className={`nav-btn ${tab === 'settings' ? 'active' : ''}`}
-            onClick={() => setTab('settings')}
-          >
-            <Settings size={18} />
-            Entegrasyonlar
-          </button>
-        </nav>
+            <button
+              type="button"
+              className={`nav-btn ${tab === 'settings' ? 'active' : ''}`}
+              onClick={() => setTab('settings')}
+            >
+              <Settings size={16} strokeWidth={1.8} />
+              Entegrasyonlar
+            </button>
+          </nav>
+        </div>
 
         <div className="sidebar-footer">
-          <div>
+          <div className="status-row">
             <span className={`status-dot ${online ? '' : 'offline'}`} />
-            <strong>{online ? 'Sunucu Aktif' : 'Sunucu Kapalı'}</strong>
+            <span>{online ? 'Sunucu Bağlı' : 'Bağlantı Yok'}</span>
           </div>
-          <div style={{ color: 'var(--text-muted)' }}>
-            Ofis: {settings.agencyName || '-'}
-          </div>
-          <a href="/api/feeds/101evler.xml" target="_blank" rel="noreferrer" style={{ fontSize: 11.5 }}>
-            101evler Canlı XML Feed ↗
+          <div className="sidebar-agency">{settings.agencyName || 'Ofis tanımlanmadı'}</div>
+          <a href="/api/feeds/101evler.xml" target="_blank" rel="noreferrer" className="sidebar-xml-link">
+            <span>101evler XML Feed</span>
+            <ArrowUpRight size={13} />
           </a>
         </div>
       </aside>

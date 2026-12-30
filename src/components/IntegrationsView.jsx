@@ -7,10 +7,10 @@ import {
   Copy,
   ExternalLink,
   ShieldAlert,
-  ShieldCheck,
   Link2,
   RefreshCw,
-  Instagram
+  Instagram,
+  Users
 } from 'lucide-react';
 import { FACEBOOK_SAFETY_PROFILES } from '../utils/facebookSafety.js';
 
@@ -46,7 +46,7 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
       const updated = await res.json();
       if (!res.ok) throw new Error('Ayarlar kaydedilemedi.');
       onSaved(updated);
-      notify('Tüm entegrasyon ayarları kaydedildi!');
+      notify('Tüm entegrasyon ayarları kaydedildi.');
     } catch (err) {
       notify(err.message, 'error');
     } finally {
@@ -130,7 +130,7 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
   async function copyXmlUrl() {
     try {
       await navigator.clipboard.writeText(xmlUrl);
-      notify('XML linki panoya kopyalandı!');
+      notify('XML linki panoya kopyalandı.');
     } catch {
       notify('Kopyalanamadı, elle seçip kopyalayın.', 'error');
     }
@@ -138,22 +138,25 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
 
   return (
     <form onSubmit={saveAll} className="stack">
-      <div className="page-header" style={{ marginBottom: 4 }}>
+      <div className="page-header" style={{ marginBottom: 2 }}>
         <div>
+          <div className="page-eyebrow">Yapılandırma</div>
           <h1 className="page-title">Entegrasyonlar &amp; Oturumlar</h1>
           <p className="page-desc">
-            Ofis profilinizi, 101evler XML feed&apos;ini ve kalıcı Chrome oturumlarını (101evler, Instagram, Facebook Grupları) buradan yönetin.
+            Ofis profili, 101evler XML feed ve kalıcı Chrome oturumları (101evler, Instagram, Facebook).
           </p>
         </div>
         <button type="submit" className="btn btn-primary" disabled={saving}>
-          <Save size={15} /> {saving ? 'Kaydediliyor...' : 'Ayarları Kaydet'}
+          <Save size={14} /> {saving ? 'Kaydediliyor...' : 'Ayarları Kaydet'}
         </button>
       </div>
 
-      {/* Agency Profile */}
+      {/* 01 Agency Profile */}
       <div className="card">
         <div className="card-header">
-          <h2 className="card-title">Emlak Ofisi Profili</h2>
+          <h2 className="card-title">
+            <span className="section-num">01</span> Emlak Ofisi Profili
+          </h2>
         </div>
         <div className="form-grid">
           <div className="field">
@@ -192,11 +195,12 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
         </div>
       </div>
 
-      {/* 101evler */}
+      {/* 02 101evler */}
       <div className="card">
         <div className="card-header">
           <h2 className="card-title">
-            <Link2 size={17} color="#34d399" /> 101evler (XML Feed + Chrome Otomasyonu)
+            <span className="section-num">02</span>
+            <Link2 size={15} strokeWidth={1.8} /> 101evler (XML Feed &amp; Chrome)
           </h2>
           <button
             type="button"
@@ -204,27 +208,27 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
             disabled={openingTarget === '101evler'}
             onClick={() => openBrowserLogin('101evler')}
           >
-            <Chrome size={14} />
-            {openingTarget === '101evler' ? 'Açılıyor...' : '101evler Oturumunu Aç (Chrome)'}
+            <Chrome size={13} />
+            {openingTarget === '101evler' ? 'Açılıyor...' : 'Oturumu Aç'}
           </button>
         </div>
 
         <div className="stack" style={{ gap: 12 }}>
           <div className="field">
-            <label>Canlı XML İlan Aktarım Linki (101evler Kurumsal Ekibine Verebileceğiniz URL)</label>
+            <label>Canlı XML İlan Aktarım Linki</label>
             <div className="row-gap" style={{ flexWrap: 'nowrap' }}>
               <input className="input mono" readOnly value={xmlUrl} />
               <button type="button" className="btn btn-sm" onClick={copyXmlUrl}>
-                <Copy size={14} /> Kopyala
+                <Copy size={13} /> Kopyala
               </button>
               <a href="/api/feeds/101evler.xml" target="_blank" rel="noreferrer" className="btn btn-sm">
-                <ExternalLink size={14} /> Aç
+                <ExternalLink size={13} /> Aç
               </a>
             </div>
           </div>
 
           <div className="field">
-            <label>101evler İlan Verme Sayfası URL (Chrome otomasyonu için)</label>
+            <label>101evler İlan Verme Sayfası URL</label>
             <input
               className="input mono"
               value={draft.evler101PostUrl || ''}
@@ -234,35 +238,39 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
         </div>
       </div>
 
-      {/* Instagram (Persistent Chrome Session) */}
+      {/* 03 Instagram */}
       <div className="card">
         <div className="card-header">
           <h2 className="card-title">
-            <Instagram size={17} color="#f472b6" /> Instagram (Kalıcı Chrome Oturumu)
+            <span className="section-num">03</span>
+            <Instagram size={15} strokeWidth={1.8} /> Instagram (Kalıcı Chrome Oturumu)
           </h2>
           <button
             type="button"
-            className="btn btn-primary btn-sm"
+            className="btn btn-sm"
             disabled={openingTarget === 'instagram'}
             onClick={() => openBrowserLogin('instagram')}
           >
-            <Chrome size={14} />
-            {openingTarget === 'instagram' ? 'Açılıyor...' : 'Instagram Oturumunu Aç (Chrome)'}
+            <Chrome size={13} />
+            {openingTarget === 'instagram' ? 'Açılıyor...' : 'Oturumu Aç'}
           </button>
         </div>
 
         <div className="alert alert-info">
-          <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+          <ShieldAlert size={15} style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
-            API anahtarı veya harici sunucu gerekmez. Yukarıdaki butona tıklayıp açılan Chrome penceresinde Instagram hesabınıza <strong>bir kez</strong> giriş yapın; sonraki ilanlarınız 1080×1080 kapak kartı + diğer fotoğraflarla (tekli veya Carousel) otomatik paylaşılır.
+            Harici API anahtarı gerekmez. Açılan Chrome penceresinde Instagram hesabınıza bir kez giriş yapın; sonraki ilanlar kapak kartı ve fotoğraflarla tekli veya Carousel olarak paylaşılır.
           </div>
         </div>
       </div>
 
-      {/* Facebook Groups */}
+      {/* 04 Facebook Unified Safety & Groups */}
       <div className="card">
         <div className="card-header">
-          <h2 className="card-title">Facebook Grupları (Kalıcı Chrome Oturumu)</h2>
+          <h2 className="card-title">
+            <span className="section-num">04</span>
+            <Users size={15} strokeWidth={1.8} /> Facebook (Marketplace, Ana Sayfa &amp; Gruplar)
+          </h2>
           <div className="row-gap">
             <button
               type="button"
@@ -270,8 +278,8 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
               disabled={syncingGroups}
               onClick={syncFacebookGroups}
             >
-              <RefreshCw size={14} className={syncingGroups ? 'spin' : ''} />
-              {syncingGroups ? 'Gruplar Çekiliyor...' : 'Üye Olduğum Grupları Getir'}
+              <RefreshCw size={13} className={syncingGroups ? 'spin' : ''} />
+              {syncingGroups ? 'Çekiliyor...' : 'Gruplarımı Getir'}
             </button>
             <button
               type="button"
@@ -279,35 +287,76 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
               disabled={openingTarget === 'facebook'}
               onClick={() => openBrowserLogin('facebook')}
             >
-              <Chrome size={14} />
-              {openingTarget === 'facebook' ? 'Açılıyor...' : 'Facebook Oturumunu Aç (Chrome)'}
+              <Chrome size={13} />
+              {openingTarget === 'facebook' ? 'Açılıyor...' : 'Oturumu Aç'}
             </button>
             <button type="button" className="btn btn-sm" onClick={addGroup}>
-              <Plus size={14} /> Manuel Ekle
+              <Plus size={13} /> Grup Ekle
             </button>
           </div>
         </div>
+
+        {fbStats && (
+          <div className="safety-stats-grid">
+            <div className="metric-box">
+              <div className="metric-label">Toplam (24s)</div>
+              <div className="metric-value">
+                {fbStats.last24hCount}
+                <span style={{ color: 'var(--text-dim)', fontWeight: 400 }}>
+                  /{draft.facebookMaxDailyPosts ?? 20}
+                </span>
+              </div>
+            </div>
+            <div className="metric-box">
+              <div className="metric-label">Marketplace (24s)</div>
+              <div className="metric-value">
+                {fbStats.byChannel?.marketplace?.last24h ?? 0}
+                <span style={{ color: 'var(--text-dim)', fontWeight: 400 }}>
+                  /{draft.facebookMarketplaceMaxDailyPosts ?? 4}
+                </span>
+              </div>
+            </div>
+            <div className="metric-box">
+              <div className="metric-label">Ana Sayfa (24s)</div>
+              <div className="metric-value">
+                {fbStats.byChannel?.feed?.last24h ?? 0}
+                <span style={{ color: 'var(--text-dim)', fontWeight: 400 }}>
+                  /{draft.facebookFeedMaxDailyPosts ?? 3}
+                </span>
+              </div>
+            </div>
+            <div className="metric-box">
+              <div className="metric-label">Gruplar (24s)</div>
+              <div className="metric-value">
+                {fbStats.byChannel?.group?.last24h ?? 0}
+                <span style={{ color: 'var(--text-dim)', fontWeight: 400 }}>
+                  {' '}· 1s: {fbStats.lastHourCount}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
 
         {syncStatus && (
           <div
             className={`alert ${syncStatus.ok ? 'alert-success' : 'alert-warn'}`}
             style={{ marginBottom: 14 }}
           >
-            <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+            <ShieldAlert size={15} style={{ flexShrink: 0, marginTop: 2 }} />
             <div>{syncStatus.message}</div>
           </div>
         )}
 
-        <div className="alert alert-warn" style={{ marginBottom: 14 }}>
-          <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+        <div className="alert alert-warn" style={{ marginBottom: 16 }}>
+          <ShieldAlert size={15} style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
-            <strong>Önemli bilgi:</strong> Meta, Nisan 2024&apos;te resmi Facebook Groups API&apos;sini kapattı. Bu nedenle grup paylaşımları kendi açık Chrome oturumunuz üzerinden yapılır. Hesap güvenliği için gruplar arası bekleme süresini yüksek tutun; CAPTCHA veya 2FA çıkarsa sistem otomatik durur ve sizden tamamlamanızı ister.
+            <strong>Güvenlik Notu:</strong> Tüm Facebook kanalları (Gruplar, Marketplace, Ana Sayfa) tek hesap bütçesi ve kanallar arası soğuma ile korunur. Kısıtlama veya CAPTCHA algılanırsa <strong>Global Acil Fren</strong> kalan işlemleri durdurur.
           </div>
         </div>
 
-        <div className="form-grid" style={{ marginBottom: 14 }}>
+        <div className="form-grid-3" style={{ marginBottom: 14 }}>
           <div className="field">
-            <label>Varsayılan Ban Koruma Profili</label>
+            <label>Ban Koruma Profili</label>
             <select
               className="select"
               value={draft.facebookSafetyProfile || 'safe'}
@@ -321,7 +370,7 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
             </select>
           </div>
           <div className="field">
-            <label>Günlük Maksimum Grup Paylaşımı</label>
+            <label>Birleşik Günlük Limit</label>
             <input
               type="number"
               min="1"
@@ -332,7 +381,7 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
             />
           </div>
           <div className="field">
-            <label>Aynı İlan → Aynı Grup Tekrar Koruması (saat)</label>
+            <label>Grup Tekrar Koruması (saat)</label>
             <input
               type="number"
               min="0"
@@ -344,15 +393,44 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
               }
             />
           </div>
+
           <div className="field">
-            <label>Hızlı/Test Modu Temel Bekleme (saniye)</label>
+            <label>Marketplace Günlük Limit</label>
             <input
               type="number"
-              min="5"
-              max="300"
+              min="1"
+              max="30"
               className="input mono"
-              value={draft.groupDelaySeconds ?? 15}
-              onChange={(e) => setDraft({ ...draft, groupDelaySeconds: Number(e.target.value) })}
+              value={draft.facebookMarketplaceMaxDailyPosts ?? 4}
+              onChange={(e) =>
+                setDraft({ ...draft, facebookMarketplaceMaxDailyPosts: Number(e.target.value) })
+              }
+            />
+          </div>
+          <div className="field">
+            <label>Marketplace Tekrar Koruması (saat)</label>
+            <input
+              type="number"
+              min="0"
+              max="336"
+              className="input mono"
+              value={draft.facebookMarketplaceDuplicateCooldownHours ?? 72}
+              onChange={(e) =>
+                setDraft({ ...draft, facebookMarketplaceDuplicateCooldownHours: Number(e.target.value) })
+              }
+            />
+          </div>
+          <div className="field">
+            <label>Ana Sayfa Günlük Limit</label>
+            <input
+              type="number"
+              min="1"
+              max="20"
+              className="input mono"
+              value={draft.facebookFeedMaxDailyPosts ?? 3}
+              onChange={(e) =>
+                setDraft({ ...draft, facebookFeedMaxDailyPosts: Number(e.target.value) })
+              }
             />
           </div>
         </div>
@@ -363,25 +441,31 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
               type="checkbox"
               checked={draft.facebookUniqueImageHash !== false}
               onChange={(e) => setDraft({ ...draft, facebookUniqueImageHash: e.target.checked })}
-              style={{ accentColor: '#10b981' }}
             />
-            Her grup için fotoğraflara benzersiz dosya hash&apos;i ve sıra uygula (kopya içerik koruması)
+            Fotoğraflara benzersiz dosya hash&apos;i ve sıra uygula (kopya içerik koruması)
           </label>
-          {fbStats && (
-            <span className="badge badge-success">
-              <ShieldCheck size={12} /> Son 24 saat: {fbStats.last24hCount}/{draft.facebookMaxDailyPosts ?? 20} • Son 1 saat: {fbStats.lastHourCount}
-            </span>
-          )}
+          <div className="row-gap" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+            <span>Hızlı mod bekleme (sn):</span>
+            <input
+              type="number"
+              min="5"
+              max="300"
+              className="input mono"
+              style={{ width: 72, padding: '4px 8px', fontSize: 12 }}
+              value={draft.groupDelaySeconds ?? 15}
+              onChange={(e) => setDraft({ ...draft, groupDelaySeconds: Number(e.target.value) })}
+            />
+          </div>
         </div>
 
-        <div className="stack" style={{ gap: 10 }}>
+        <div className="stack" style={{ gap: 8 }}>
           {(draft.facebookGroups || []).map((grp, idx) => (
             <div key={grp.id} className="group-row">
               <input
                 type="checkbox"
                 checked={Boolean(grp.enabled)}
                 onChange={(e) => updateGroup(idx, { enabled: e.target.checked })}
-                style={{ width: 17, height: 17, accentColor: '#10b981' }}
+                style={{ width: 16, height: 16 }}
                 title="Aktif / Pasif"
               />
               <input
@@ -400,6 +484,7 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
                 type="button"
                 className="btn btn-danger btn-sm"
                 onClick={() => removeGroup(idx)}
+                title="Sil"
               >
                 <Trash2 size={13} />
               </button>

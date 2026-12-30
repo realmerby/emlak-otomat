@@ -9,9 +9,18 @@ import {
 } from './store.js';
 import { publishToInstagramBrowser } from './connectors/instagramBrowser.js';
 import { publishToFacebookGroups } from './connectors/facebookGroups.js';
+import { publishToFacebookMarketplace } from './connectors/facebookMarketplace.js';
+import { publishToFacebookFeed } from './connectors/facebookFeed.js';
 import { publishTo101EvlerBrowser } from './connectors/evler101.js';
-import { generateFacebookGroupCaption } from '../src/utils/captionGenerator.js';
+import { randomInt } from './connectors/facebookCommon.js';
+import {
+  generateFacebookGroupCaption,
+  generateMarketplaceCaption,
+  generateFacebookFeedCaption
+} from '../src/utils/captionGenerator.js';
 import { getSafetyProfile } from '../src/utils/facebookSafety.js';
+
+const FACEBOOK_CHANNELS = new Set(['facebook_groups', 'facebook_marketplace', 'facebook_feed']);
 
 const listeners = new Map(); // jobId -> Set<res>
 
@@ -156,6 +165,62 @@ async function runSimulationChannel(channel, listing, settings, autoSubmit, log,
         externalUrl: 'https://www.instagram.com/'
       };
 
+    case 'facebook_feed': {
+      const profile = getSafetyProfile(jobOptions.facebookSafetyProfile || settings.facebookSafetyProfile);
+      const feedText = generateFacebookFeedCaption(listing, settings);
+      log('info', `Simülasyon: Facebook Ana Sayfa composer açılıyor (Profil: ${profile.label})...`);
+      await wait(400);
+      log('info', `${imgCount} görsel benzersiz hash ile hazırlandı (${feedText.length} karakter).`);
+      await wait(400);
+      if (autoSubmit) {
+        log('success', 'Simülasyon: Facebook Ana Sayfa "Paylaş" butonuna otomatik basıldı.');
+        return {
+          status: 'simulated',
+          summary: `Test başarılı: Facebook Ana Sayfa akışı doğrulandı (${imgCount} görsel)`,
+          externalUrl: 'https://www.facebook.com/'
+        };
+      }
+      log('warn', 'Simülasyon: Facebook Ana Sayfa gönderisi onay modunda bırakıldı.');
+      return {
+        status: 'ready_for_review',
+        summary: 'Test başarılı: Facebook Ana Sayfa taslağı hazırlandı',
+        externalUrl: 'https://www.facebook.com/'
+      };
+    }
+
+    case 'facebook_marketplace': {
+      const profile = getSafetyProfile(jobOptions.facebookSafetyProfile || settings.facebookSafetyProfile);
+      const rawCount = (listing.images || []).filter((img) => !img.isSocialCard).length || imgCount;
+      const mpCaption = generateMarketplaceCaption(listing, settings);
+      const dupHours = Number(
+        settings.facebookMarketplaceDuplicateCooldownHours ?? profile.marketplaceDuplicateCooldownHours ?? 72
+      );
+      log(
+        'info',
+        `Simülasyon: Facebook Marketplace formu açılıyor (${rawCount} çerçevesiz orijinal görsel • ${dupHours}s duplicate koruması)...`
+      );
+      await wait(450);
+      log(
+        'info',
+        `Link/telefon temiz açıklama hazırlandı (${mpCaption.length} karakter), fiyat (${listing.currency}${listing.price}), konum (${listing.district}, ${listing.city}).`
+      );
+      await wait(400);
+      if (autoSubmit) {
+        log('success', 'Simülasyon: Grup çapraz paylaşımı işaretlenmeden Marketplace "Yayınla" simüle edildi.');
+        return {
+          status: 'simulated',
+          summary: `Test başarılı: Marketplace akışı doğrulandı (${rawCount} orijinal görsel, 72s koruma)`,
+          externalUrl: 'https://www.facebook.com/marketplace/create/rental'
+        };
+      }
+      log('warn', 'Simülasyon: Marketplace formu son onayınız için açık bırakıldı.');
+      return {
+        status: 'ready_for_review',
+        summary: 'Test başarılı: Marketplace taslağı hazırlandı',
+        externalUrl: 'https://www.facebook.com/marketplace/create/rental'
+      };
+    }
+
     case 'facebook_groups': {
       const configuredGroups = settings.facebookGroups || [];
       const selectedIds = Array.isArray(jobOptions.facebookGroupIds) && jobOptions.facebookGroupIds.length > 0
@@ -208,11 +273,14 @@ async function runSimulationChannel(channel, listing, settings, autoSubmit, log,
 }
 
 async function runJob(job, listing, settings, jobOptions = {}) {
-  const { imagePaths, imageUrls, rawImagePaths } = resolveListingAssets(listing, settings);
+  const { imagePaths, rawImagePaths } = resolveListingAssets(listing, settings);
+  const profile = getSafetyProfile(jobOptions.facebookSafetyProfile || settings.facebookSafetyProfile);
 
   let okCount = 0;
   let warnCount = 0;
   let errCount = 0;
+  let facebookCircuitBrokenReason = null;
+  let previousFacebookChannelRan = false;
 
   for (const channel of job.channels) {
     const chResult = job.results[channel];
@@ -225,6 +293,38 @@ async function runJob(job, listing, settings, jobOptions = {}) {
 
     try {
       let outcome;
+      const isFb = FACEBOOK_CHANNELS.has(channel);
+
+      // Global Facebook Circuit Breaker (shared across Feed, Marketplace, and Groups)
+      if (job.mode === 'live' && isFb && facebookCircuitBrokenReason) {
+        const cbMsg = `🛑 Global Facebook Acil Fren aktif — önceki kanalda kısıtlama algılandığı için "${channel}" durduruldu: ${facebookCircuitBrokenReason}`;
+        log('error', cbMsg);
+        chResult.status = 'error';
+        chResult.summary = cbMsg;
+        errCount++;
+        updateListingChannelStatus(listing.id, channel, {
+          status: 'error',
+          summary: cbMsg,
+          mode: job.mode
+        });
+        saveJobUpdate();
+        emitJob(job);
+        continue;
+      }
+
+      // Mandatory cross-channel cooldown between live Facebook surfaces
+      if (job.mode === 'live' && isFb && previousFacebookChannelRan) {
+        const cooldownSec = randomInt(
+          profile.crossChannelCooldownMinSec || 60,
+          profile.crossChannelCooldownMaxSec || 120
+        );
+        log(
+          'info',
+          `🛡️ Kanallar arası soğuma (${profile.shortLabel}): Önceki Facebook işleminden sonra ${cooldownSec} sn bekleniyor...`
+        );
+        await wait(cooldownSec * 1000);
+      }
+
       if (job.mode === 'simulation' || channel === '101evler_xml') {
         outcome = await runSimulationChannel(channel, listing, settings, job.autoSubmit, log, jobOptions);
       } else if (channel === 'instagram') {
@@ -235,6 +335,27 @@ async function runJob(job, listing, settings, jobOptions = {}) {
           settings,
           job.autoSubmit,
           log
+        );
+      } else if (channel === 'facebook_feed') {
+        outcome = await publishToFacebookFeed(
+          listing,
+          jobOptions.facebookFeedCaption || '',
+          imagePaths,
+          settings,
+          job.autoSubmit,
+          log,
+          jobOptions
+        );
+      } else if (channel === 'facebook_marketplace') {
+        // STRICT anti-ban rule: Marketplace ALWAYS receives clean raw property photos (never branded social cards!)
+        outcome = await publishToFacebookMarketplace(
+          listing,
+          jobOptions.facebookMarketplaceCaption || '',
+          rawImagePaths,
+          settings,
+          job.autoSubmit,
+          log,
+          jobOptions
         );
       } else if (channel === 'facebook_groups') {
         outcome = await publishToFacebookGroups(
@@ -257,6 +378,13 @@ async function runJob(job, listing, settings, jobOptions = {}) {
         );
       } else {
         throw new Error(`Desteklenmeyen kanal: ${channel}`);
+      }
+
+      if (job.mode === 'live' && isFb) {
+        previousFacebookChannelRan = true;
+        if (outcome.circuitBroken) {
+          facebookCircuitBrokenReason = outcome.summary;
+        }
       }
 
       chResult.status = outcome.status;
@@ -320,6 +448,8 @@ export function startPublishJob({
   facebookGroupIds = null,
   varyFacebookText = true,
   facebookGroupCaptions = null,
+  facebookMarketplaceCaption = '',
+  facebookFeedCaption = '',
   facebookSafetyProfile = null,
   facebookUniqueImageHash = null
 }) {
@@ -340,6 +470,8 @@ export function startPublishJob({
       facebookGroupIds,
       varyFacebookText,
       facebookGroupCaptions,
+      facebookMarketplaceCaption,
+      facebookFeedCaption,
       facebookSafetyProfile,
       facebookUniqueImageHash
     }).catch(() => {});

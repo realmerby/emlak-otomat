@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ImagePlus,
-  Sparkles,
   Trash2,
   Star,
   Send,
@@ -9,6 +8,8 @@ import {
   Instagram,
   Users,
   Chrome,
+  Store,
+  Newspaper,
   FlaskConical,
   Radio,
   Info,
@@ -24,6 +25,8 @@ import {
 import {
   generateCaptions,
   generateFacebookGroupCaption,
+  generateMarketplaceCaption,
+  generateFacebookFeedCaption,
   formatPrice
 } from '../utils/captionGenerator.js';
 import { FACEBOOK_SAFETY_PROFILES, getSafetyProfile } from '../utils/facebookSafety.js';
@@ -51,40 +54,49 @@ import {
 export const CHANNEL_META = [
   {
     id: '101evler_xml',
-    label: '101evler Canlı XML Feed',
-    sub: 'Anında XML dosyasına ekler (resmi kurumsal aktarım)',
-    icon: Globe,
-    bg: 'rgba(16, 185, 129, 0.16)',
-    color: '#34d399'
+    label: '101evler XML Feed',
+    shortLabel: '101evler XML',
+    sub: 'Canlı XML dosyasına anında ekler',
+    icon: Globe
   },
   {
     id: '101evler_browser',
     label: '101evler Otomatik Form',
-    sub: 'Kalıcı Chrome ile formu doldurur ve yayınlar',
-    icon: Chrome,
-    bg: 'rgba(56, 189, 248, 0.16)',
-    color: '#38bdf8'
+    shortLabel: '101evler',
+    sub: 'Kalıcı Chrome ile formu doldurup gönderir',
+    icon: Chrome
   },
   {
     id: 'instagram',
-    label: 'Instagram (Chrome)',
-    sub: 'Kalıcı Chrome ile tekli veya çoklu (Carousel) paylaşır',
-    icon: Instagram,
-    bg: 'rgba(236, 72, 153, 0.16)',
-    color: '#f472b6'
+    label: 'Instagram',
+    shortLabel: 'Instagram',
+    sub: 'Tekli veya Carousel gönderi (Chrome)',
+    icon: Instagram
+  },
+  {
+    id: 'facebook_marketplace',
+    label: 'Facebook Marketplace',
+    shortLabel: 'Marketplace',
+    sub: 'Çerçevesiz orijinal fotoğraf · 72s koruma',
+    icon: Store
+  },
+  {
+    id: 'facebook_feed',
+    label: 'Facebook Ana Sayfa',
+    shortLabel: 'FB Ana Sayfa',
+    sub: 'Profil akışında paylaşım · 24s koruma',
+    icon: Newspaper
   },
   {
     id: 'facebook_groups',
-    label: 'Facebook Grupları (Chrome)',
-    sub: 'Açık oturumunuz üzerinden seçili gruplara atar',
-    icon: Users,
-    bg: 'rgba(245, 158, 11, 0.18)',
-    color: '#fbbf24'
+    label: 'Facebook Grupları',
+    shortLabel: 'FB Gruplar',
+    sub: 'Seçili gruplara benzersiz metin & görsel',
+    icon: Users
   }
 ];
 
 const DEFAULT_FORM = {
-  // Genel Bilgiler
   title: '',
   transactionType: 'Satılık',
   mainCategory: 'Konut',
@@ -100,11 +112,9 @@ const DEFAULT_FORM = {
   swap: 'Hayır',
   propertyStatus: 'P',
   inResidence: 'Hayır',
-  // Konum
   city: 'Girne',
   district: 'Alsancak',
   locationVisible: true,
-  // Emlak Detayları
   rooms: '3+1',
   areaSqm: '',
   landSizeSqm: '',
@@ -113,9 +123,7 @@ const DEFAULT_FORM = {
   totalFloors: '',
   buildingAge: '',
   furnished: 'Eşyasız',
-  // Özellikler
   features: ['Teras', 'Otopark', 'Deniz Manzarası'],
-  // Açıklama & Video / EN
   description: '',
   titleEn: '',
   descriptionEn: '',
@@ -131,7 +139,11 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
   const [useSocialCard, setUseSocialCard] = useState(true);
   const [socialCardPreview, setSocialCardPreview] = useState(null);
   const [captionTab, setCaptionTab] = useState('instagram');
-  const [captions, setCaptions] = useState(() => generateCaptions(DEFAULT_FORM, settings));
+  const [captions, setCaptions] = useState(() => ({
+    ...generateCaptions(DEFAULT_FORM, settings),
+    marketplace: generateMarketplaceCaption(DEFAULT_FORM, settings),
+    feed: generateFacebookFeedCaption(DEFAULT_FORM, settings)
+  }));
   const [captionsDirty, setCaptionsDirty] = useState(false);
   const [showMediaExtras, setShowMediaExtras] = useState(false);
 
@@ -139,6 +151,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
     '101evler_xml',
     '101evler_browser',
     'instagram',
+    'facebook_marketplace',
     'facebook_groups'
   ]);
   const [selectedFbGroupIds, setSelectedFbGroupIds] = useState([]);
@@ -163,6 +176,11 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
 
   const fileInputRef = useRef(null);
   const didInitGroupsRef = useRef(false);
+
+  const anyFacebookSelected =
+    selectedChannels.includes('facebook_groups') ||
+    selectedChannels.includes('facebook_marketplace') ||
+    selectedChannels.includes('facebook_feed');
 
   const realFacebookGroups = useMemo(
     () =>
@@ -230,6 +248,9 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
     [facebookSafetyProfile]
   );
   const maxDailyFbPosts = Number(settings.facebookMaxDailyPosts) || activeSafetyProfile.maxPerDay;
+  const maxDailyMarketplace =
+    Number(settings.facebookMarketplaceMaxDailyPosts) || activeSafetyProfile.marketplaceMaxPerDay || 4;
+  const maxDailyFeed = Number(settings.facebookFeedMaxDailyPosts) || activeSafetyProfile.feedMaxPerDay || 3;
   const remainingDailyFbPosts = Math.max(0, maxDailyFbPosts - (fbSafetyStats?.last24hCount || 0));
 
   const perGroupGeneratedCaptions = useMemo(() => {
@@ -250,15 +271,15 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
     [selectedFacebookGroups, previewFbGroupId]
   );
 
-  const activeFacebookDisplayText = useMemo(() => {
-    if (varyFacebookText && activePreviewGroup) {
+  const activeCaptionText = useMemo(() => {
+    if (captionTab === 'facebook' && varyFacebookText && activePreviewGroup) {
       if (typeof customGroupCaptions[activePreviewGroup.id] === 'string') {
         return customGroupCaptions[activePreviewGroup.id];
       }
       return perGroupGeneratedCaptions[activePreviewGroup.id]?.text || captions.facebook || '';
     }
-    return captions.facebook || '';
-  }, [varyFacebookText, activePreviewGroup, customGroupCaptions, perGroupGeneratedCaptions, captions.facebook]);
+    return captions[captionTab] || '';
+  }, [captionTab, varyFacebookText, activePreviewGroup, customGroupCaptions, perGroupGeneratedCaptions, captions]);
 
   const availablePropertyTypes =
     PROPERTY_TYPES_BY_CATEGORY[form.mainCategory] || PROPERTY_TYPES_BY_CATEGORY.Konut;
@@ -267,7 +288,11 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
 
   useEffect(() => {
     if (!captionsDirty) {
-      setCaptions(generateCaptions(form, settings));
+      setCaptions({
+        ...generateCaptions(form, settings),
+        marketplace: generateMarketplaceCaption(form, settings),
+        feed: generateFacebookFeedCaption(form, settings)
+      });
     }
   }, [form, settings, captionsDirty]);
 
@@ -301,11 +326,16 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
     };
   }, []);
 
+  // Use clean unframed photo for Marketplace & 101evler previews so preview matches actual upload
   const coverPreview = useMemo(() => {
     if (photos.length === 0) return null;
+    const rawCover = (photos[coverIdx] || photos[0])?.preview || null;
+    if (captionTab === 'marketplace' || captionTab === 'evler101') {
+      return rawCover;
+    }
     if (useSocialCard && socialCardPreview) return socialCardPreview;
-    return (photos[coverIdx] || photos[0])?.preview || null;
-  }, [photos, coverIdx, useSocialCard, socialCardPreview]);
+    return rawCover;
+  }, [photos, coverIdx, useSocialCard, socialCardPreview, captionTab]);
 
   function addFiles(fileList) {
     const incoming = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
@@ -458,14 +488,18 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
         'Denize yalnızca 5 dakika mesafede, önü kapanmaz panoramik deniz ve dağ manzaralı, masrafsız, hemen taşınmaya hazır lüks daire. Kira getirisi yüksek, yatırıma ve oturuma uygun.'
     });
     setCaptionsDirty(false);
-    notify('Örnek ilan bilgileri dolduruldu!');
+    notify('Örnek ilan bilgileri dolduruldu.');
   }
 
   function regenerateCaptions() {
-    setCaptions(generateCaptions(form, settings));
+    setCaptions({
+      ...generateCaptions(form, settings),
+      marketplace: generateMarketplaceCaption(form, settings),
+      feed: generateFacebookFeedCaption(form, settings)
+    });
     setCaptionsDirty(false);
     setCustomGroupCaptions({});
-    notify('Tüm platform ve grup metinleri yenilendi.');
+    notify('Tüm platform metinleri yenilendi.');
   }
 
   async function handleSubmit(e) {
@@ -478,20 +512,26 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
       notify('Lütfen en az 1 paylaşım kanalı seçin.', 'error');
       return;
     }
-    if (
-      mode === 'live' &&
-      selectedChannels.includes('instagram') &&
-      photos.length === 0
-    ) {
+    if (mode === 'live' && selectedChannels.includes('instagram') && photos.length === 0) {
       notify('Instagram paylaşımı için en az 1 fotoğraf eklemelisiniz.', 'error');
       return;
+    }
+    if (mode === 'live' && selectedChannels.includes('facebook_marketplace')) {
+      if ((Number(form.price) || 0) < 100) {
+        notify('Marketplace için gerçekçi bir fiyat (en az 100) girilmelidir.', 'error');
+        return;
+      }
+      if (photos.length === 0) {
+        notify('Marketplace ilanı için en az 1 orijinal fotoğraf eklemelisiniz.', 'error');
+        return;
+      }
     }
     if (
       mode === 'live' &&
       selectedChannels.includes('facebook_groups') &&
       selectedFbGroupIds.length === 0
     ) {
-      notify('Facebook Grupları seçili — lütfen paylaşılacak en az 1 grup seçin.', 'error');
+      notify('Facebook Grupları seçili — lütfen en az 1 grup seçin.', 'error');
       return;
     }
 
@@ -515,7 +555,11 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
         siteFee: Number(form.siteFee) || 0,
         areaSqm: Number(form.areaSqm) || 0,
         landSizeSqm: Number(form.landSizeSqm) || 0,
-        captions,
+        captions: {
+          instagram: captions.instagram,
+          facebook: captions.facebook,
+          evler101: captions.evler101
+        },
         coverIndex: coverIdx,
         socialCardIndex
       };
@@ -554,6 +598,8 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
           facebookGroupIds: selectedFbGroupIds,
           varyFacebookText,
           facebookGroupCaptions: resolvedGroupCaptions,
+          facebookMarketplaceCaption: captions.marketplace || '',
+          facebookFeedCaption: captions.feed || '',
           facebookSafetyProfile,
           facebookUniqueImageHash
         })
@@ -565,8 +611,8 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
 
       notify(
         mode === 'live'
-          ? 'Canlı otomatik paylaşım başlatıldı! Yayın Merkezi açılıyor.'
-          : 'Test / Simülasyon yayını başlatıldı! XML feed de güncellendi.'
+          ? 'Canlı yayın başlatıldı. Yayın Merkezi açılıyor.'
+          : 'Test yayını başlatıldı. 101evler XML feed güncellendi.'
       );
       onPublished(savedListing, job);
     } catch (err) {
@@ -576,36 +622,50 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
     }
   }
 
+  const previewLabel =
+    captionTab === 'instagram'
+      ? 'Instagram'
+      : captionTab === 'marketplace'
+      ? 'Marketplace · Orijinal Görsel'
+      : captionTab === 'feed'
+      ? 'FB Ana Sayfa'
+      : captionTab === 'facebook'
+      ? varyFacebookText && activePreviewGroup
+        ? `Grup · ${activePreviewGroup.name}`
+        : 'FB Grup'
+      : '101evler · Orijinal Görsel';
+
   return (
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Yeni İlan &amp; Tek Tıkla Dağıtım</h1>
+          <div className="page-eyebrow">İlan Oluşturma Stüdyosu</div>
+          <h1 className="page-title">Yeni İlan &amp; Dağıtım</h1>
           <p className="page-desc">
-            101evler ile birebir aynı alanları bir kez doldurun; tüm kanallara otomatik gönderilsin.
+            Bilgileri bir kez doldurun; 101evler, Instagram ve Facebook kanallarına kontrollü şekilde dağıtın.
           </p>
         </div>
         <button type="button" className="btn btn-sm" onClick={fillDemoListing}>
-          <Wand2 size={14} /> Örnek İlan Doldur
+          <Wand2 size={13} /> Örnek İlan Doldur
         </button>
       </div>
 
       <form onSubmit={handleSubmit} className="studio-grid">
         {/* LEFT COLUMN */}
         <div className="stack">
-          {/* Photos */}
+          {/* 01 Photos */}
           <div className="card">
             <div className="card-header">
               <h2 className="card-title">
-                <ImagePlus size={17} color="#34d399" /> İlan Fotoğrafları
+                <span className="section-num">01</span> Fotoğraflar
               </h2>
-              <label className="row-gap" style={{ fontSize: 12.5, color: 'var(--text-muted)', cursor: 'pointer' }}>
+              <label className="row-gap" style={{ fontSize: 12, color: 'var(--text-muted)', cursor: 'pointer' }}>
                 <input
                   type="checkbox"
                   checked={useSocialCard}
                   onChange={(e) => setUseSocialCard(e.target.checked)}
                 />
-                Otomatik çerçeveli kapak kartı üret (1080×1080)
+                Sosyal medya kapak kartı üret (1080×1080)
               </label>
             </div>
 
@@ -623,12 +683,12 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 addFiles(e.dataTransfer.files);
               }}
             >
-              <ImagePlus size={28} color="#34d399" style={{ marginBottom: 6 }} />
-              <div style={{ fontWeight: 700, fontSize: 14 }}>
+              <ImagePlus size={24} strokeWidth={1.6} className="dropzone-icon" />
+              <div className="dropzone-title">
                 Fotoğrafları buraya sürükleyin veya tıklayıp seçin
               </div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-                JPG, PNG, WEBP • En fazla 10 fotoğraf (101evler&apos;e çerçevesiz, sosyal medyaya kartlı gider)
+              <div className="dropzone-sub">
+                JPG, PNG, WEBP · Maks. 10 görsel (101evler &amp; Marketplace&apos;e daima çerçevesiz gider)
               </div>
               <input
                 ref={fileInputRef}
@@ -653,7 +713,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                         title="Kapak yap"
                         onClick={() => setCoverIdx(idx)}
                       >
-                        <Star size={13} />
+                        <Star size={12} />
                       </button>
                       <button
                         type="button"
@@ -661,7 +721,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                         title="Kaldır"
                         onClick={() => removePhoto(idx)}
                       >
-                        <Trash2 size={13} />
+                        <Trash2 size={12} />
                       </button>
                     </div>
                   </div>
@@ -670,11 +730,13 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
             )}
           </div>
 
-          {/* 1. Genel Bilgiler */}
+          {/* 02 General Info */}
           <div className="card">
             <div className="card-header">
-              <h2 className="card-title">Genel Bilgiler</h2>
-              <span className="badge badge-muted">{formatPrice(form.price, form.currency)}</span>
+              <h2 className="card-title">
+                <span className="section-num">02</span> Genel Bilgiler
+              </h2>
+              <span className="badge badge-muted tabular">{formatPrice(form.price, form.currency)}</span>
             </div>
 
             <div className="form-grid">
@@ -755,7 +817,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                   <input
                     type="number"
                     min="0"
-                    className="input"
+                    className="input tabular"
                     placeholder="165000"
                     value={form.price}
                     onChange={(e) => setForm({ ...form, price: e.target.value })}
@@ -780,7 +842,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                   <input
                     type="number"
                     min="0"
-                    className="input"
+                    className="input tabular"
                     placeholder="40"
                     value={form.siteFee}
                     onChange={(e) => setForm({ ...form, siteFee: e.target.value })}
@@ -797,7 +859,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                       value={form.priceFreq}
                       onChange={(e) => setForm({ ...form, priceFreq: e.target.value })}
                     >
-                      <option value="">---Seçiniz---</option>
+                      <option value="">Seçiniz</option>
                       {PRICE_FREQ_OPTIONS.map((opt) => (
                         <option key={opt} value={opt}>
                           {opt}
@@ -812,7 +874,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                       value={form.payInterval}
                       onChange={(e) => setForm({ ...form, payInterval: e.target.value })}
                     >
-                      <option value="">---Seçiniz---</option>
+                      <option value="">Seçiniz</option>
                       {PAY_INTERVAL_OPTIONS.map((opt) => (
                         <option key={opt} value={opt}>
                           {opt}
@@ -830,7 +892,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                   value={form.titleDeed}
                   onChange={(e) => setForm({ ...form, titleDeed: e.target.value })}
                 >
-                  <option value="">---Seçiniz---</option>
+                  <option value="">Seçiniz</option>
                   {TITLE_DEED_OPTIONS.map((td) => (
                     <option key={td} value={td}>
                       {td}
@@ -843,7 +905,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 <label>Referans No</label>
                 <input
                   className="input mono"
-                  placeholder="Örn: KV-2026-01"
+                  placeholder="KV-2026-01"
                   value={form.refNo}
                   onChange={(e) => setForm({ ...form, refNo: e.target.value })}
                 />
@@ -875,10 +937,12 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
             </div>
           </div>
 
-          {/* 2. Konum Bilgileri */}
+          {/* 03 Location */}
           <div className="card">
             <div className="card-header">
-              <h2 className="card-title">Konum Bilgileri</h2>
+              <h2 className="card-title">
+                <span className="section-num">03</span> Konum Bilgileri
+              </h2>
             </div>
 
             <div className="form-grid">
@@ -902,7 +966,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 <input
                   className="input"
                   list="districts-datalist"
-                  placeholder="Seçin veya yazın (Örn: Alsancak)"
+                  placeholder="Seçin veya yazın (ör. Alsancak)"
                   value={form.district}
                   onChange={(e) => setForm({ ...form, district: e.target.value })}
                 />
@@ -926,10 +990,12 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
             </div>
           </div>
 
-          {/* 3. Emlak Detayları */}
+          {/* 04 Property Specs */}
           <div className="card">
             <div className="card-header">
-              <h2 className="card-title">Emlak Detayları</h2>
+              <h2 className="card-title">
+                <span className="section-num">04</span> Emlak Detayları
+              </h2>
             </div>
 
             <div className="form-grid-3">
@@ -940,7 +1006,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                   value={form.rooms}
                   onChange={(e) => setForm({ ...form, rooms: e.target.value })}
                 >
-                  <option value="">---Seçiniz---</option>
+                  <option value="">Seçiniz</option>
                   {ROOM_OPTIONS.map((r) => (
                     <option key={r} value={r}>
                       {r}
@@ -954,7 +1020,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 <input
                   type="number"
                   min="0"
-                  className="input"
+                  className="input tabular"
                   placeholder="145"
                   value={form.areaSqm}
                   onChange={(e) => setForm({ ...form, areaSqm: e.target.value })}
@@ -966,7 +1032,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 <input
                   type="number"
                   min="0"
-                  className="input"
+                  className="input tabular"
                   placeholder="Opsiyonel"
                   value={form.landSizeSqm}
                   onChange={(e) => setForm({ ...form, landSizeSqm: e.target.value })}
@@ -980,7 +1046,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                   value={form.bathrooms}
                   onChange={(e) => setForm({ ...form, bathrooms: e.target.value })}
                 >
-                  <option value="">---Seçiniz---</option>
+                  <option value="">Seçiniz</option>
                   {BATH_OPTIONS.map((b) => (
                     <option key={b} value={b}>
                       {b}
@@ -996,7 +1062,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                   value={form.floor}
                   onChange={(e) => setForm({ ...form, floor: e.target.value })}
                 >
-                  <option value="">---Seçiniz---</option>
+                  <option value="">Seçiniz</option>
                   {FLOOR_OPTIONS.map((fl) => (
                     <option key={fl} value={fl}>
                       {fl}
@@ -1012,7 +1078,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                   value={form.totalFloors}
                   onChange={(e) => setForm({ ...form, totalFloors: e.target.value })}
                 >
-                  <option value="">---Seçiniz---</option>
+                  <option value="">Seçiniz</option>
                   {TOTAL_FLOOR_OPTIONS.map((tf) => (
                     <option key={tf} value={tf}>
                       {tf}
@@ -1028,7 +1094,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                   value={form.buildingAge}
                   onChange={(e) => setForm({ ...form, buildingAge: e.target.value })}
                 >
-                  <option value="">---Seçiniz---</option>
+                  <option value="">Seçiniz</option>
                   {BUILDING_AGE_OPTIONS.map((age) => (
                     <option key={age} value={age}>
                       {age}
@@ -1044,7 +1110,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                   value={form.furnished}
                   onChange={(e) => setForm({ ...form, furnished: e.target.value })}
                 >
-                  <option value="">---Seçiniz---</option>
+                  <option value="">Seçiniz</option>
                   {FURNISHED_OPTIONS.map((fu) => (
                     <option key={fu} value={fu}>
                       {fu}
@@ -1055,17 +1121,19 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
             </div>
           </div>
 
-          {/* 4. İlan Özellikleri (3 Grup - 30 Özellik) */}
+          {/* 05 Features */}
           <div className="card">
             <div className="card-header">
-              <h2 className="card-title">İlan Özellikleri</h2>
-              <span className="badge badge-success">{form.features.length} seçili</span>
+              <h2 className="card-title">
+                <span className="section-num">05</span> İlan Özellikleri
+              </h2>
+              <span className="badge badge-muted tabular">{form.features.length} seçili</span>
             </div>
 
-            <div className="stack" style={{ gap: 15 }}>
+            <div className="stack" style={{ gap: 16 }}>
               {FEATURE_GROUPS.map((grp) => (
                 <div key={grp.key}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 8 }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 8 }}>
                     {grp.title}
                   </div>
                   <div className="chip-list">
@@ -1088,17 +1156,19 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
             </div>
           </div>
 
-          {/* 5. Açıklama Alanı + Video & 360° Tur */}
+          {/* 06 Description & Extras */}
           <div className="card">
             <div className="card-header">
-              <h2 className="card-title">Açıklama Alanı (TR)</h2>
+              <h2 className="card-title">
+                <span className="section-num">06</span> Başlık, Açıklama &amp; Medya
+              </h2>
               <button
                 type="button"
                 className="btn btn-sm"
                 onClick={() => setShowMediaExtras((v) => !v)}
               >
-                <Video size={14} /> Video / 360° / İngilizce
-                {showMediaExtras ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                <Video size={13} /> Video / 360° / EN
+                {showMediaExtras ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
               </button>
             </div>
 
@@ -1107,7 +1177,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 <label>Başlık (TR) *</label>
                 <input
                   className="input"
-                  placeholder="Örn: Girne Alsancak Deniz Manzaralı 3+1 Daire"
+                  placeholder="Girne Alsancak Deniz Manzaralı 3+1 Daire"
                   value={form.title}
                   onChange={(e) => setForm({ ...form, title: e.target.value })}
                   required
@@ -1118,22 +1188,16 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 <label>Açıklama (TR)</label>
                 <textarea
                   className="textarea"
-                  placeholder="Evin konumu, manzarası, teslim tarihi veya önemli satış avantajlarını yazın..."
+                  placeholder="Konum, manzara, teslim durumu ve öne çıkan detayları yazın..."
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                 />
               </div>
 
               {showMediaExtras && (
-                <div
-                  className="form-grid"
-                  style={{
-                    paddingTop: 12,
-                    borderTop: '1px solid var(--border)'
-                  }}
-                >
+                <div className="form-grid" style={{ paddingTop: 12, borderTop: '1px solid var(--border)' }}>
                   <div className="field">
-                    <label>YouTube URL (Opsiyonel)</label>
+                    <label>YouTube URL</label>
                     <input
                       className="input mono"
                       placeholder="https://www.youtube.com/watch?v=..."
@@ -1142,7 +1206,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                     />
                   </div>
                   <div className="field">
-                    <label>Vimeo URL (Opsiyonel)</label>
+                    <label>Vimeo URL</label>
                     <input
                       className="input mono"
                       placeholder="https://vimeo.com/..."
@@ -1151,7 +1215,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                     />
                   </div>
                   <div className="field col-span-2">
-                    <label>360° Tur Embed Kodu (Opsiyonel)</label>
+                    <label>360° Tur Embed Kodu</label>
                     <textarea
                       className="textarea mono"
                       style={{ minHeight: 68 }}
@@ -1161,20 +1225,20 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                     />
                   </div>
                   <div className="field col-span-2">
-                    <label>Başlık (EN - Opsiyonel)</label>
+                    <label>Başlık (EN)</label>
                     <input
                       className="input"
-                      placeholder="Ex: 3 bedroom sea view apartment for sale in Alsancak, Kyrenia"
+                      placeholder="3 bedroom sea view apartment in Alsancak, Kyrenia"
                       value={form.titleEn}
                       onChange={(e) => setForm({ ...form, titleEn: e.target.value })}
                     />
                   </div>
                   <div className="field col-span-2">
-                    <label>Açıklama (EN - Opsiyonel)</label>
+                    <label>Açıklama (EN)</label>
                     <textarea
                       className="textarea"
                       style={{ minHeight: 80 }}
-                      placeholder="English description for international buyers..."
+                      placeholder="English listing description..."
                       value={form.descriptionEn}
                       onChange={(e) => setForm({ ...form, descriptionEn: e.target.value })}
                     />
@@ -1187,47 +1251,49 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
           {/* Captions Editor */}
           <div className="card">
             <div className="card-header">
-              <h2 className="card-title">
-                <Sparkles size={17} color="#fbbf24" /> Platforma Özel Paylaşım Metinleri
-              </h2>
+              <h2 className="card-title">Platform Metinleri</h2>
               <button type="button" className="btn btn-sm" onClick={regenerateCaptions}>
-                <RefreshCw size={13} /> Metinleri Yenile
+                <RefreshCw size={13} /> Yenile
               </button>
             </div>
 
             <div className="tabs" style={{ marginBottom: 12 }}>
-              <button
-                type="button"
-                className={`tab-btn ${captionTab === 'instagram' ? 'active' : ''}`}
-                onClick={() => setCaptionTab('instagram')}
-              >
-                Instagram
-              </button>
-              <button
-                type="button"
-                className={`tab-btn ${captionTab === 'facebook' ? 'active' : ''}`}
-                onClick={() => setCaptionTab('facebook')}
-              >
-                Facebook &amp; Gruplar
-              </button>
-              <button
-                type="button"
-                className={`tab-btn ${captionTab === 'evler101' ? 'active' : ''}`}
-                onClick={() => setCaptionTab('evler101')}
-              >
-                101evler
-              </button>
+              {[
+                { id: 'instagram', label: 'Instagram' },
+                { id: 'marketplace', label: 'Marketplace' },
+                { id: 'facebook', label: 'FB Gruplar' },
+                { id: 'feed', label: 'FB Ana Sayfa' },
+                { id: 'evler101', label: '101evler' }
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`tab-btn ${captionTab === t.id ? 'active' : ''}`}
+                  onClick={() => setCaptionTab(t.id)}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
+
+            {captionTab === 'marketplace' && (
+              <div className="alert alert-info" style={{ marginBottom: 10 }}>
+                <Info size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+                <div>
+                  Marketplace politikalarına uygun olarak harici linkler ve telefon numaraları metinden otomatik temizlenir; gerçek para birimi metin içinde belirtilir.
+                </div>
+              </div>
+            )}
 
             {captionTab === 'facebook' && varyFacebookText && selectedFacebookGroups.length > 0 && (
               <div className="variation-box">
                 <div className="row-between" style={{ marginBottom: 8 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: '#fcd34d' }}>
-                    Grup Bazlı Otomatik Metinler ({selectedFacebookGroups.length} grup — AI&apos;sız)
+                  <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>
+                    Grup Bazlı Metin Varyasyonları ({selectedFacebookGroups.length})
                   </span>
                   {activePreviewGroup && perGroupGeneratedCaptions[activePreviewGroup.id] && (
-                    <span className="badge badge-muted" style={{ fontSize: 10.5 }}>
-                      Stil: {perGroupGeneratedCaptions[activePreviewGroup.id].styleLabel}
+                    <span className="badge badge-accent" style={{ fontSize: 10.5 }}>
+                      {perGroupGeneratedCaptions[activePreviewGroup.id].styleLabel}
                     </span>
                   )}
                 </div>
@@ -1241,7 +1307,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                         className={`chip ${isActive ? 'selected' : ''}`}
                         onClick={() => setPreviewFbGroupId(grp.id)}
                       >
-                        #{idx + 1} {grp.name}
+                        {idx + 1}. {grp.name}
                       </button>
                     );
                   })}
@@ -1252,11 +1318,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
             <textarea
               className="textarea"
               style={{ minHeight: 175, fontSize: 13 }}
-              value={
-                captionTab === 'facebook'
-                  ? activeFacebookDisplayText
-                  : captions[captionTab] || ''
-              }
+              value={activeCaptionText}
               onChange={(e) => {
                 if (captionTab === 'facebook' && varyFacebookText && activePreviewGroup) {
                   setCustomGroupCaptions((prev) => ({
@@ -1272,11 +1334,11 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
           </div>
         </div>
 
-        {/* RIGHT COLUMN */}
-        <div className="stack">
+        {/* RIGHT STICKY COLUMN */}
+        <div className="stack sticky-col">
           <div className="card">
             <div className="card-header">
-              <h2 className="card-title">Otomatik Dağıtım Ayarları</h2>
+              <h2 className="card-title">Dağıtım Ayarları</h2>
             </div>
 
             <div className="stack" style={{ gap: 13 }}>
@@ -1286,29 +1348,29 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                   className={`mode-btn ${mode === 'simulation' ? 'active-sim' : ''}`}
                   onClick={() => setMode('simulation')}
                 >
-                  <FlaskConical size={14} /> Test / Simülasyon
+                  <FlaskConical size={13} /> Test / Simülasyon
                 </button>
                 <button
                   type="button"
                   className={`mode-btn ${mode === 'live' ? 'active-live' : ''}`}
                   onClick={() => setMode('live')}
                 >
-                  <Radio size={14} /> Canlı Yayın
+                  <Radio size={13} /> Canlı Yayın
                 </button>
               </div>
 
               {mode === 'live' ? (
                 <div className="alert alert-warn">
-                  <Info size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <Info size={15} style={{ flexShrink: 0, marginTop: 2 }} />
                   <div>
-                    <strong>Canlı Mod aktif:</strong> 101evler, Instagram ve Facebook Grupları için <strong>kalıcı Chrome penceresi</strong> üzerinden otomatik paylaşım yapılır.
+                    <strong>Canlı Mod:</strong> Seçili kanallar kalıcı Chrome oturumunuz üzerinden paylaşılır.
                   </div>
                 </div>
               ) : (
                 <div className="alert alert-info">
-                  <Info size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <Info size={15} style={{ flexShrink: 0, marginTop: 2 }} />
                   <div>
-                    <strong>Test Modu:</strong> Tüm akış simüle edilir ve <strong>101evler XML feed</strong> gerçekten güncellenir.
+                    <strong>Test Modu:</strong> Tüm akış simüle edilir, 101evler XML feed gerçek olarak güncellenir.
                   </div>
                 </div>
               )}
@@ -1323,49 +1385,109 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                       className={`channel-card ${checked ? 'checked' : ''}`}
                       onClick={() => toggleChannel(ch.id)}
                     >
-                      <div className="channel-icon" style={{ background: ch.bg, color: ch.color }}>
-                        <Icon size={17} />
+                      <div className="channel-icon">
+                        <Icon size={16} strokeWidth={1.8} />
                       </div>
                       <div className="channel-meta">
                         <div className="channel-name">{ch.label}</div>
                         <div className="channel-sub">{ch.sub}</div>
                       </div>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        readOnly
-                        style={{ width: 17, height: 17, accentColor: '#10b981' }}
-                      />
+                      <span className={`channel-check ${checked ? 'checked' : ''}`}>
+                        {checked && <Check size={11} strokeWidth={3} />}
+                      </span>
                     </div>
                   );
                 })}
               </div>
 
+              {/* Unified Facebook Anti-Ban Panel */}
+              {anyFacebookSelected && (
+                <div className="safety-panel">
+                  <div className="row-between" style={{ marginBottom: 8 }}>
+                    <span
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: 'var(--text)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6
+                      }}
+                    >
+                      <ShieldCheck size={14} strokeWidth={1.8} /> Facebook Koruma Profili
+                    </span>
+                    {fbSafetyStats && (
+                      <span className="safety-stats-text">
+                        24s: {fbSafetyStats.last24hCount}/{maxDailyFbPosts} · MP: {fbSafetyStats.byChannel?.marketplace?.last24h ?? 0}/{maxDailyMarketplace}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="safety-pills">
+                    {Object.values(FACEBOOK_SAFETY_PROFILES).map((prof) => (
+                      <button
+                        key={prof.id}
+                        type="button"
+                        className={`safety-pill ${facebookSafetyProfile === prof.id ? 'active' : ''}`}
+                        onClick={() => setFacebookSafetyProfile(prof.id)}
+                      >
+                        {prof.shortLabel}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 7 }}>
+                    {activeSafetyProfile.desc} · Kanallar arası soğuma {activeSafetyProfile.crossChannelCooldownMinSec}–{activeSafetyProfile.crossChannelCooldownMaxSec} sn · Acil Fren aktif
+                  </div>
+
+                  <label
+                    className="row-gap"
+                    style={{ fontSize: 12, color: 'var(--text-muted)', cursor: 'pointer', marginTop: 9 }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={facebookUniqueImageHash}
+                      onChange={(e) => setFacebookUniqueImageHash(e.target.checked)}
+                    />
+                    Görsellere benzersiz dosya hash&apos;i &amp; sıra uygula
+                  </label>
+
+                  {mode === 'live' &&
+                    selectedChannels.includes('facebook_feed') &&
+                    (fbSafetyStats?.byChannel?.feed?.last24h ?? 0) >= maxDailyFeed && (
+                      <div className="alert alert-warn" style={{ marginTop: 8, padding: '7px 9px', fontSize: 11.5 }}>
+                        Ana Sayfa günlük kotanız doldu ({fbSafetyStats.byChannel.feed.last24h}/{maxDailyFeed}).
+                      </div>
+                    )}
+                </div>
+              )}
+
+              {/* Facebook Group Picker */}
               {selectedChannels.includes('facebook_groups') && (
                 <div className="fb-picker-box">
-                  <div className="row-between" style={{ marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                      <Users size={15} color="#fbbf24" />
-                      <strong style={{ fontSize: 13 }}>Paylaşılacak Facebook Grupları</strong>
-                      <span className="badge badge-warn" style={{ fontSize: 10.5 }}>
-                        {selectedFbGroupIds.length} / {realFacebookGroups.length} seçili
+                  <div className="row-between" style={{ marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
+                    <div className="row-gap" style={{ gap: 6 }}>
+                      <strong style={{ fontSize: 12.5 }}>Facebook Grupları</strong>
+                      <span className="badge badge-muted tabular" style={{ fontSize: 10.5 }}>
+                        {selectedFbGroupIds.length} / {realFacebookGroups.length}
                       </span>
                     </div>
                     <button
                       type="button"
                       className="btn btn-sm"
+                      style={{ padding: '4px 9px', fontSize: 11.5 }}
                       disabled={syncingFbGroups}
                       onClick={handleSyncFacebookGroups}
                     >
-                      <RefreshCw size={12} className={syncingFbGroups ? 'spin' : ''} />
-                      {syncingFbGroups ? 'Getiriliyor...' : 'Gruplarımı Getir'}
+                      <RefreshCw size={11} className={syncingFbGroups ? 'spin' : ''} />
+                      {syncingFbGroups ? 'Getiriliyor...' : 'Yenile'}
                     </button>
                   </div>
 
                   {realFacebookGroups.length === 0 ? (
                     <div className="fb-picker-empty">
-                      <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 10 }}>
-                        Henüz çekilmiş Facebook grubunuz yok. Önce Chrome&apos;da Facebook hesabınıza giriş yapıp üye olduğunuz grupları otomatik getirin.
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 10 }}>
+                        Henüz eklenmiş grup yok. Chrome&apos;da Facebook oturumu açıp gruplarınızı çekin.
                       </div>
                       <div className="row-gap" style={{ justifyContent: 'center' }}>
                         <button
@@ -1374,8 +1496,8 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                           disabled={syncingFbGroups}
                           onClick={handleSyncFacebookGroups}
                         >
-                          <RefreshCw size={13} className={syncingFbGroups ? 'spin' : ''} />
-                          {syncingFbGroups ? 'Gruplar Çekiliyor...' : 'Üye Olduğum Grupları Getir'}
+                          <RefreshCw size={12} className={syncingFbGroups ? 'spin' : ''} />
+                          Gruplarımı Getir
                         </button>
                         <button
                           type="button"
@@ -1383,47 +1505,44 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                           disabled={openingFbLogin}
                           onClick={handleOpenFacebookLogin}
                         >
-                          <Chrome size={13} />
-                          {openingFbLogin ? 'Açılıyor...' : 'Facebook Oturumu Aç'}
+                          <Chrome size={12} /> Oturum Aç
                         </button>
                       </div>
                     </div>
                   ) : (
                     <>
-                      <div className="row-between" style={{ gap: 8, marginBottom: 8 }}>
+                      <div className="row-between" style={{ gap: 6, marginBottom: 8 }}>
                         <div className="fb-search-wrap">
-                          <Search size={13} color="#64748b" />
+                          <Search size={13} color="var(--text-dim)" />
                           <input
                             className="fb-search-input"
-                            placeholder="Grup ara (ör. test1, Girne)..."
+                            placeholder="Grup ara..."
                             value={fbGroupSearch}
                             onChange={(e) => setFbGroupSearch(e.target.value)}
                           />
                         </div>
-                        <div className="row-gap" style={{ gap: 5, flexWrap: 'nowrap' }}>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            style={{ padding: '4px 8px', fontSize: 11 }}
-                            onClick={selectAllFilteredGroups}
-                          >
-                            Tümü
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            style={{ padding: '4px 8px', fontSize: 11 }}
-                            onClick={clearSelectedGroups}
-                          >
-                            Temizle
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ padding: '5px 8px', fontSize: 11 }}
+                          onClick={selectAllFilteredGroups}
+                        >
+                          Tümü
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ padding: '5px 8px', fontSize: 11 }}
+                          onClick={clearSelectedGroups}
+                        >
+                          Temizle
+                        </button>
                       </div>
 
                       <div className="fb-group-list">
                         {filteredFacebookGroups.length === 0 ? (
                           <div style={{ fontSize: 12, color: 'var(--text-dim)', padding: '10px 6px', textAlign: 'center' }}>
-                            Aramayla eşleşen grup bulunamadı.
+                            Eşleşen grup bulunamadı.
                           </div>
                         ) : (
                           filteredFacebookGroups.map((grp) => {
@@ -1443,13 +1562,13 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                                 }}
                               >
                                 <span className={`fb-check ${isSelected ? 'checked' : ''}`}>
-                                  {isSelected && <Check size={12} strokeWidth={3} />}
+                                  {isSelected && <Check size={11} strokeWidth={3} />}
                                 </span>
                                 <span className="fb-group-info">
                                   <span className="fb-group-name">{grp.name}</span>
                                   {isSelected && varyFacebookText && perGroupGeneratedCaptions[grp.id] && (
                                     <span className="fb-group-style">
-                                      #{selectedIdx + 1} • {perGroupGeneratedCaptions[grp.id].styleLabel}
+                                      {selectedIdx + 1}. {perGroupGeneratedCaptions[grp.id].styleLabel}
                                     </span>
                                   )}
                                 </span>
@@ -1459,78 +1578,23 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                         )}
                       </div>
 
-                      <div className="safety-panel">
-                        <div className="row-between" style={{ marginBottom: 6 }}>
-                          <span style={{ fontSize: 11.5, fontWeight: 700, color: '#6ee7b7', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                            <ShieldCheck size={13} /> Ban Koruma Profili
-                          </span>
-                          {fbSafetyStats && (
-                            <span className="safety-stats-text">
-                              24s: <strong>{fbSafetyStats.last24hCount}/{maxDailyFbPosts}</strong> • 1s: <strong>{fbSafetyStats.lastHourCount}/{activeSafetyProfile.maxPerHour}</strong>
-                            </span>
-                          )}
+                      {mode === 'live' && selectedFbGroupIds.length > remainingDailyFbPosts && (
+                        <div className="alert alert-warn" style={{ marginTop: 8, padding: '7px 9px', fontSize: 11.5 }}>
+                          Seçili grup sayısı ({selectedFbGroupIds.length}) kalan günlük kotayı ({remainingDailyFbPosts}) aşıyor.
                         </div>
+                      )}
 
-                        <div className="safety-pills">
-                          {Object.values(FACEBOOK_SAFETY_PROFILES).map((prof) => (
-                            <button
-                              key={prof.id}
-                              type="button"
-                              className={`safety-pill ${facebookSafetyProfile === prof.id ? 'active' : ''}`}
-                              onClick={() => setFacebookSafetyProfile(prof.id)}
-                            >
-                              {prof.shortLabel}
-                            </button>
-                          ))}
-                        </div>
-
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
-                          {activeSafetyProfile.desc} • Acil Fren aktif
-                        </div>
-
-                        {mode === 'live' && selectedFbGroupIds.length > remainingDailyFbPosts && (
-                          <div className="alert alert-warn" style={{ marginTop: 8, padding: '7px 9px', fontSize: 11.5 }}>
-                            <div>
-                              Seçili grup sayısı ({selectedFbGroupIds.length}) kalan günlük güvenli kotanızı ({remainingDailyFbPosts}) aşıyor; limit dolduğunda sistem hesabınızı korumak için durur.
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="stack" style={{ gap: 6, marginTop: 9 }}>
-                        <label
-                          className="row-gap"
-                          style={{
-                            fontSize: 12,
-                            color: 'var(--text-muted)',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={varyFacebookText}
-                            onChange={(e) => setVaryFacebookText(e.target.checked)}
-                            style={{ accentColor: '#10b981' }}
-                          />
-                          Her grup için benzersiz metin varyasyonu üret (AI&apos;sız)
-                        </label>
-                        <label
-                          className="row-gap"
-                          style={{
-                            fontSize: 12,
-                            color: 'var(--text-muted)',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={facebookUniqueImageHash}
-                            onChange={(e) => setFacebookUniqueImageHash(e.target.checked)}
-                            style={{ accentColor: '#10b981' }}
-                          />
-                          Fotoğraflara benzersiz dosya hash&apos;i &amp; sıra uygula
-                        </label>
-                      </div>
+                      <label
+                        className="row-gap"
+                        style={{ fontSize: 12, color: 'var(--text-muted)', cursor: 'pointer', marginTop: 9 }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={varyFacebookText}
+                          onChange={(e) => setVaryFacebookText(e.target.checked)}
+                        />
+                        Her grup için farklı metin varyasyonu üret
+                      </label>
                     </>
                   )}
                 </div>
@@ -1538,11 +1602,11 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
 
               <div className="toggle-row">
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 700 }}>
-                    Tam Otomatik Gönder (Son Butona da Bas)
+                  <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)' }}>
+                    Tam Otomatik Gönder
                   </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3 }}>
-                    Açıkken Chrome otomasyonu &quot;Kaydet ve Sonraki / Paylaş&quot; butonuna da otomatik basar. Kapalıyken formları doldurup kontrolünüze bırakır.
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                    Açıkken son Paylaş / Yayınla butonuna otomatik basılır. Kapalıyken kontrol için açık bırakılır.
                   </div>
                 </div>
                 <label className="switch">
@@ -1556,12 +1620,12 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
               </div>
 
               <button type="submit" className="btn btn-primary btn-lg" disabled={submitting}>
-                <Send size={17} />
+                <Send size={15} />
                 {submitting
                   ? 'Başlatılıyor...'
                   : mode === 'live'
-                  ? 'Kaydet ve Canlı Otomatik Paylaş'
-                  : 'Kaydet ve Test Yayını Başlat'}
+                  ? 'Kaydet ve Canlı Yayınla'
+                  : 'Kaydet ve Test Başlat'}
               </button>
             </div>
           </div>
@@ -1569,16 +1633,8 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
           {/* Live Preview */}
           <div className="card">
             <div className="card-header">
-              <h2 className="card-title">Canlı Gönderi Önizlemesi</h2>
-              <span className="badge badge-sim">
-                {captionTab === 'instagram'
-                  ? 'Instagram'
-                  : captionTab === 'facebook'
-                  ? varyFacebookText && activePreviewGroup
-                    ? `Facebook • ${activePreviewGroup.name}`
-                    : 'Facebook Grup'
-                  : '101evler'}
-              </span>
+              <h2 className="card-title">Önizleme</h2>
+              <span className="badge badge-muted">{previewLabel}</span>
             </div>
 
             <div className="preview-frame">
@@ -1587,10 +1643,10 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                   {(settings.agencyName || 'EO').slice(0, 2).toUpperCase()}
                 </div>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 700 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)' }}>
                     {settings.agencyName || 'Emlak Ofisi'}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
                     {[form.district, form.city].filter(Boolean).join(', ') || 'KKTC'}
                   </div>
                 </div>
@@ -1600,17 +1656,14 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 {coverPreview ? (
                   <img src={coverPreview} alt="Önizleme" />
                 ) : (
-                  <div style={{ textAlign: 'center', color: 'var(--text-dim)', fontSize: 12.5 }}>
-                    <ImagePlus size={28} style={{ marginBottom: 6, opacity: 0.5 }} />
-                    <div>Kapak fotoğrafı eklendiğinde</div>
-                    <div>otomatik sosyal kart burada görünür</div>
+                  <div style={{ textAlign: 'center', color: 'var(--text-dim)', fontSize: 12 }}>
+                    <ImagePlus size={24} strokeWidth={1.5} style={{ marginBottom: 6, opacity: 0.7 }} />
+                    <div>Kapak fotoğrafı eklendiğinde burada görünür</div>
                   </div>
                 )}
               </div>
 
-              <div className="preview-body">
-                {captionTab === 'facebook' ? activeFacebookDisplayText : captions[captionTab] || ''}
-              </div>
+              <div className="preview-body">{activeCaptionText}</div>
             </div>
           </div>
         </div>

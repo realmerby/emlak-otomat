@@ -10,7 +10,12 @@ export const FACEBOOK_SAFETY_PROFILES = {
     batchBreakMinSec: 180,
     batchBreakMaxSec: 300,
     maxPerHour: 6,
-    maxPerDay: 20
+    maxPerDay: 20,
+    marketplaceMaxPerDay: 4,
+    marketplaceDuplicateCooldownHours: 72,
+    feedMaxPerDay: 3,
+    crossChannelCooldownMinSec: 60,
+    crossChannelCooldownMaxSec: 120
   },
   balanced: {
     id: 'balanced',
@@ -23,7 +28,12 @@ export const FACEBOOK_SAFETY_PROFILES = {
     batchBreakMinSec: 90,
     batchBreakMaxSec: 150,
     maxPerHour: 10,
-    maxPerDay: 30
+    maxPerDay: 30,
+    marketplaceMaxPerDay: 8,
+    marketplaceDuplicateCooldownHours: 72,
+    feedMaxPerDay: 5,
+    crossChannelCooldownMinSec: 35,
+    crossChannelCooldownMaxSec: 75
   },
   fast: {
     id: 'fast',
@@ -36,7 +46,12 @@ export const FACEBOOK_SAFETY_PROFILES = {
     batchBreakMinSec: 0,
     batchBreakMaxSec: 0,
     maxPerHour: 20,
-    maxPerDay: 50
+    maxPerDay: 50,
+    marketplaceMaxPerDay: 12,
+    marketplaceDuplicateCooldownHours: 12,
+    feedMaxPerDay: 10,
+    crossChannelCooldownMinSec: 10,
+    crossChannelCooldownMaxSec: 20
   }
 };
 
