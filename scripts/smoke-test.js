@@ -5,7 +5,9 @@ import {
   getSettings,
   updateSettings,
   recordFacebookPost,
+  recordFacebookGroupPost,
   findRecentDuplicateMarketplacePost,
+  findRecentDuplicateGroupPost,
   buildListingFingerprint,
   loadState,
   saveState
@@ -13,9 +15,15 @@ import {
 import {
   generateFacebookGroupCaption,
   generateMarketplaceCaption,
-  generateFacebookFeedCaption
+  generateFacebookFeedCaption,
+  stripMarketplaceSpamTriggers
 } from '../src/utils/captionGenerator.js';
-import { validateMarketplacePreFlight } from '../server/connectors/facebookMarketplace.js';
+import {
+  validateMarketplacePreFlight,
+  resolveMarketplaceUrl,
+  mapTransactionPatterns
+} from '../server/connectors/facebookMarketplace.js';
+import { normTr } from '../server/connectors/facebookCommon.js';
 import '../server/connectors/facebookFeed.js';
 import '../server/connectors/facebookGroups.js';
 import '../server/connectors/evler101.js';
@@ -57,9 +65,10 @@ async function run() {
     assert.equal(updatedSettings.agencyName, 'Smoke Test Emlak');
     console.log('✓ PUT /api/settings OK');
 
-    // 3. Multipart listing upload
+    // 3. Multipart listing upload (1 raw photo + 1 branded social card)
     const fd = new FormData();
     fd.append('images', new Blob([TINY_PNG], { type: 'image/png' }), 'test-ev.png');
+    fd.append('images', new Blob([TINY_PNG], { type: 'image/png' }), 'social-card.png');
     fd.append(
       'payload',
       JSON.stringify({
@@ -79,9 +88,12 @@ async function run() {
         captions: {
           instagram: 'Instagram test caption',
           facebook: 'Facebook test caption',
+          marketplace: 'Marketplace custom caption',
+          feed: 'Feed custom caption',
           evler101: '101evler test caption'
         },
-        coverIndex: 0
+        coverIndex: 0,
+        socialCardIndex: 1
       })
     );
 
@@ -92,18 +104,23 @@ async function run() {
     assert.equal(createRes.status, 201, 'İlan oluşturma 201 dönmeli');
     const listing = await createRes.json();
     createdListingId = listing.id;
-    assert.equal(listing.images.length, 1);
-    console.log('✓ POST /api/listings (multipart) OK:', createdListingId);
+    assert.equal(listing.images.length, 2);
+    assert.equal(listing.images[1].isSocialCard, true);
+    assert.equal(listing.captions.marketplace, 'Marketplace custom caption');
+    assert.equal(listing.captions.feed, 'Feed custom caption');
+    console.log('✓ POST /api/listings (multipart + raw/socialCard) OK:', createdListingId);
 
-    // 4. Verify XML feed includes listing
+    // 4. Verify XML feed includes listing and EXCLUDES branded social card
     const xmlRes = await fetch(`${baseUrl}/api/feeds/101evler.xml`);
     assert.equal(xmlRes.status, 200);
     const xml = await xmlRes.text();
     assert.ok(xml.includes(createdListingId), 'XML feed ilan ID içermeli');
     assert.ok(xml.includes('Smoke Test Girne 3+1'), 'XML feed ilan başlığı içermeli');
+    assert.ok(xml.includes(listing.images[0].filename), 'XML feed orijinal görseli içermeli');
+    assert.ok(!xml.includes(listing.images[1].filename), 'XML feed sosyal medya kapak kartını içermemeli');
     const contentType = xmlRes.headers.get('content-type') || '';
     assert.ok(contentType.includes('application/xml'), `Content-Type application/xml olmalı (gelen: ${contentType})`);
-    console.log('✓ GET /api/feeds/101evler.xml OK');
+    console.log('✓ GET /api/feeds/101evler.xml OK (kapak kartı hariç)');
 
     // 5. Verify zero-AI combinatorial Facebook group text variations (10 distinct groups)
     const variants = Array.from({ length: 10 }, (_, idx) =>
@@ -127,7 +144,25 @@ async function run() {
     assert.ok(feedCaption.includes('Yeni Portföy'), 'Feed açıklaması üretilmeli');
     console.log('✓ Marketplace & Feed caption üreticileri OK (link/telefon temiz)');
 
-    // 5c. Verify Marketplace pre-flight anti-ban guard
+    // 5c. Verify Turkish normalization, Marketplace routing & custom sanitizer
+    assert.equal(normTr('Kiralık'), 'kiralik', 'normTr Türkçe ı karakterini sadeleştirmeli');
+    assert.ok(
+      mapTransactionPatterns('Kiralık').includes('for rent'),
+      'Kiralık işlem tipi for rent eşleşmeli'
+    );
+    assert.equal(
+      resolveMarketplaceUrl({ mainCategory: 'Ticari Emlak', propertyType: 'İş Yeri' }).mode,
+      'item',
+      'Ticari emlak item formuna yönlenmeli'
+    );
+    const customSanitized = stripMarketplaceSpamTriggers(
+      'Özel metin https://example.com/ev ara: +90 533 987 65 43'
+    );
+    assert.ok(!customSanitized.includes('http'), 'Özel Marketplace metninden URL silinmeli');
+    assert.ok(!customSanitized.includes('987 65 43'), 'Özel Marketplace metninden telefon silinmeli');
+    console.log('✓ Türkçe normalizasyon, Marketplace yönlendirme ve özel metin temizleyici OK');
+
+    // 5d. Verify Marketplace pre-flight anti-ban guard
     const badPriceCheck = validateMarketplacePreFlight({ price: 50 }, []);
     assert.equal(badPriceCheck.ok, false, 'Sahte/düşük fiyat reddedilmeli');
     assert.equal(badPriceCheck.errors.length, 2, 'Hem düşük fiyat hem eksik fotoğraf yakalanmalı');
@@ -136,7 +171,7 @@ async function run() {
     assert.equal(goodCheck.ok, true, 'Geçerli fiyat ve görsel onaylanmalı');
     console.log('✓ Marketplace pre-flight anti-ban kontrolleri OK');
 
-    // 5d. Verify Facebook unified anti-ban safety stats endpoint & fingerprint dedupe
+    // 5e. Verify Facebook unified anti-ban safety stats endpoint & fingerprint dedupe (Marketplace + Groups)
     const prevHistoryLen = loadState().facebookPostHistory.length;
     recordFacebookPost({
       channel: 'marketplace',
@@ -149,7 +184,20 @@ async function run() {
       status: 'published'
     });
     const dupFound = findRecentDuplicateMarketplacePost(listing, 72);
-    assert.ok(dupFound, 'Farklı listing ID olsa bile fingerprint ile duplicate yakalanmalı');
+    assert.ok(dupFound, 'Farklı listing ID olsa bile fingerprint ile Marketplace duplicate yakalanmalı');
+
+    const testGroupUrl = 'https://www.facebook.com/groups/smoke-dedupe-group/';
+    recordFacebookGroupPost({
+      listingId: 'lst-other-group-id',
+      listingTitle: listing.title,
+      listingFingerprint: buildListingFingerprint(listing),
+      groupId: 'grp-smoke-dedupe',
+      groupUrl: testGroupUrl,
+      groupName: 'Smoke Dedupe Grubu',
+      status: 'published'
+    });
+    const groupDupFound = findRecentDuplicateGroupPost(listing, testGroupUrl, 24);
+    assert.ok(groupDupFound, 'Farklı listing ID olsa bile fingerprint ile grup duplicate yakalanmalı');
 
     const safetyRes = await fetch(`${baseUrl}/api/integrations/facebook/safety-stats`);
     assert.equal(safetyRes.status, 200, 'Safety stats 200 dönmeli');

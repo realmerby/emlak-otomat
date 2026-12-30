@@ -41,6 +41,12 @@ export function normTr(value) {
   return String(value || '')
     .toLocaleLowerCase('tr-TR')
     .replace(/\u0307/g, '')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/ı/g, 'i')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -249,9 +255,15 @@ export async function findFacebookPostButton(dialog) {
         String(s || '')
           .toLocaleLowerCase('tr-TR')
           .replace(/\u0307/g, '')
+          .replace(/ğ/g, 'g')
+          .replace(/ü/g, 'u')
+          .replace(/ş/g, 's')
+          .replace(/ı/g, 'i')
+          .replace(/ö/g, 'o')
+          .replace(/ç/g, 'c')
           .replace(/\s+/g, ' ')
           .trim();
-      const targetLabels = new Set(['paylaş', 'gönderi paylaş', 'gönder', 'post', 'publish', 'опубликовать']);
+      const targetLabels = new Set(['paylas', 'gonderi paylas', 'gonder', 'post', 'publish', 'опубликовать']);
       const candidates = dlg.querySelectorAll('div[role="button"], button');
       for (const el of candidates) {
         const r = el.getBoundingClientRect();

@@ -255,6 +255,14 @@ export function createApp() {
     });
   }
 
+  // JSON error handler for malformed JSON / multer upload limit errors
+  app.use((err, _req, res, _next) => {
+    const status = Number(err?.status || err?.statusCode) || 400;
+    return res.status(status).json({
+      error: err?.message || 'İstek işlenirken hata oluştu.'
+    });
+  });
+
   return app;
 }
 

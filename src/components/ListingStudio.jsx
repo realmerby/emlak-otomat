@@ -558,6 +558,8 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
         captions: {
           instagram: captions.instagram,
           facebook: captions.facebook,
+          marketplace: captions.marketplace,
+          feed: captions.feed,
           evler101: captions.evler101
         },
         coverIndex: coverIdx,
@@ -652,12 +654,12 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
 
       <form onSubmit={handleSubmit} className="studio-grid">
         {/* LEFT COLUMN */}
-        <div className="stack">
+        <div className="flow-column">
           {/* 01 Photos */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">
-                <span className="section-num">01</span> Fotoğraflar
+          <section className="flow-section">
+            <div className="section-bar">
+              <h2 className="section-title">
+                <span className="section-index">01</span> Fotoğraflar
               </h2>
               <label className="row-gap" style={{ fontSize: 12, color: 'var(--text-muted)', cursor: 'pointer' }}>
                 <input
@@ -728,15 +730,15 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 ))}
               </div>
             )}
-          </div>
+          </section>
 
           {/* 02 General Info */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">
-                <span className="section-num">02</span> Genel Bilgiler
+          <section className="flow-section">
+            <div className="section-bar">
+              <h2 className="section-title">
+                <span className="section-index">02</span> Genel Bilgiler
               </h2>
-              <span className="badge badge-muted tabular">{formatPrice(form.price, form.currency)}</span>
+              <span className="section-price tabular">{formatPrice(form.price, form.currency)}</span>
             </div>
 
             <div className="form-grid">
@@ -935,13 +937,13 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 </select>
               </div>
             </div>
-          </div>
+          </section>
 
           {/* 03 Location */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">
-                <span className="section-num">03</span> Konum Bilgileri
+          <section className="flow-section">
+            <div className="section-bar">
+              <h2 className="section-title">
+                <span className="section-index">03</span> Konum Bilgileri
               </h2>
             </div>
 
@@ -988,13 +990,13 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 </label>
               </div>
             </div>
-          </div>
+          </section>
 
           {/* 04 Property Specs */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">
-                <span className="section-num">04</span> Emlak Detayları
+          <section className="flow-section">
+            <div className="section-bar">
+              <h2 className="section-title">
+                <span className="section-index">04</span> Emlak Detayları
               </h2>
             </div>
 
@@ -1119,15 +1121,15 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 </select>
               </div>
             </div>
-          </div>
+          </section>
 
           {/* 05 Features */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">
-                <span className="section-num">05</span> İlan Özellikleri
+          <section className="flow-section">
+            <div className="section-bar">
+              <h2 className="section-title">
+                <span className="section-index">05</span> İlan Özellikleri
               </h2>
-              <span className="badge badge-muted tabular">{form.features.length} seçili</span>
+              <span className="section-count tabular">{form.features.length} seçili</span>
             </div>
 
             <div className="stack" style={{ gap: 16 }}>
@@ -1154,13 +1156,13 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 </div>
               ))}
             </div>
-          </div>
+          </section>
 
           {/* 06 Description & Extras */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">
-                <span className="section-num">06</span> Başlık, Açıklama &amp; Medya
+          <section className="flow-section">
+            <div className="section-bar">
+              <h2 className="section-title">
+                <span className="section-index">06</span> Başlık, Açıklama &amp; Medya
               </h2>
               <button
                 type="button"
@@ -1246,12 +1248,14 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 </div>
               )}
             </div>
-          </div>
+          </section>
 
           {/* Captions Editor */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">Platform Metinleri</h2>
+          <section className="flow-section">
+            <div className="section-bar">
+              <h2 className="section-title">
+                <span className="section-index">07</span> Platform Metinleri
+              </h2>
               <button type="button" className="btn btn-sm" onClick={regenerateCaptions}>
                 <RefreshCw size={13} /> Yenile
               </button>
@@ -1331,14 +1335,14 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
                 }
               }}
             />
-          </div>
+          </section>
         </div>
 
-        {/* RIGHT STICKY COLUMN */}
-        <div className="stack sticky-col">
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">Dağıtım Ayarları</h2>
+        {/* RIGHT STICKY RAIL */}
+        <aside className="dispatch-rail sticky-col">
+          <div className="rail-block">
+            <div className="section-bar" style={{ marginBottom: 14 }}>
+              <h2 className="section-title">Dağıtım Ayarları</h2>
             </div>
 
             <div className="stack" style={{ gap: 13 }}>
@@ -1631,10 +1635,10 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
           </div>
 
           {/* Live Preview */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">Önizleme</h2>
-              <span className="badge badge-muted">{previewLabel}</span>
+          <div className="rail-block">
+            <div className="section-bar" style={{ marginBottom: 14 }}>
+              <h2 className="section-title">Önizleme</h2>
+              <span className="section-count">{previewLabel}</span>
             </div>
 
             <div className="preview-frame">
@@ -1666,7 +1670,7 @@ export default function ListingStudio({ settings, onSettingsUpdated, onPublished
               <div className="preview-body">{activeCaptionText}</div>
             </div>
           </div>
-        </div>
+        </aside>
       </form>
     </div>
   );

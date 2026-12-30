@@ -293,6 +293,8 @@ export function addListing(listingData) {
     captions: {
       instagram: String(listingData.captions?.instagram || '').trim(),
       facebook: String(listingData.captions?.facebook || '').trim(),
+      marketplace: String(listingData.captions?.marketplace || '').trim(),
+      feed: String(listingData.captions?.feed || '').trim(),
       evler101: String(listingData.captions?.evler101 || '').trim()
     },
     images: Array.isArray(listingData.images) ? listingData.images : [],
@@ -447,11 +449,20 @@ export function recordFacebookPost({
   saveState();
 }
 
-export function recordFacebookGroupPost({ listingId, listingTitle, groupId, groupUrl, groupName, status }) {
+export function recordFacebookGroupPost({
+  listingId,
+  listingTitle,
+  listingFingerprint = '',
+  groupId,
+  groupUrl,
+  groupName,
+  status
+}) {
   return recordFacebookPost({
     channel: 'group',
     listingId,
     listingTitle,
+    listingFingerprint,
     targetId: groupId,
     targetUrl: groupUrl,
     targetName: groupName,
@@ -512,21 +523,25 @@ export function getFacebookSafetyStats(settingsOverride = null) {
   };
 }
 
-export function findRecentDuplicateGroupPost(listingId, groupUrl, cooldownHours = 24) {
+export function findRecentDuplicateGroupPost(listingOrId, groupUrl, cooldownHours = 24) {
   const hours = Number(cooldownHours);
   if (!Number.isFinite(hours) || hours <= 0) return null;
   const state = loadState();
   const history = Array.isArray(state.facebookPostHistory) ? state.facebookPostHistory : [];
   const normTarget = normalizeFacebookGroupUrl(groupUrl || '').toLowerCase();
   const cutoff = Date.now() - hours * 60 * 60 * 1000;
+  const listingId = typeof listingOrId === 'string' ? listingOrId : listingOrId?.id || '';
+  const targetFp =
+    listingOrId && typeof listingOrId === 'object' ? buildListingFingerprint(listingOrId) : '';
 
   for (const entry of history) {
     if (entry.channel && entry.channel !== 'group') continue;
     const ts = Date.parse(entry.postedAt || '');
     if (!Number.isFinite(ts) || ts < cutoff) continue;
     const sameGroup = (entry.groupUrl || entry.targetUrl || '').toLowerCase() === normTarget;
-    const sameListing = listingId && entry.listingId === listingId;
-    if (sameGroup && sameListing) {
+    const sameId = listingId && entry.listingId === listingId;
+    const sameFp = targetFp && entry.listingFingerprint && entry.listingFingerprint === targetFp;
+    if (sameGroup && (sameId || sameFp)) {
       return entry;
     }
   }

@@ -529,7 +529,7 @@ export function generateFacebookGroupCaptions(listing = {}, settings = {}, group
   });
 }
 
-function stripMarketplaceSpamTriggers(text) {
+export function stripMarketplaceSpamTriggers(text) {
   return String(text || '')
     // Remove external URLs / domains (common Marketplace Commerce Policy rejection trigger)
     .replace(/https?:\/\/\S+/gi, '')

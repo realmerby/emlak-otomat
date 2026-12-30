@@ -137,8 +137,8 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
   }
 
   return (
-    <form onSubmit={saveAll} className="stack">
-      <div className="page-header" style={{ marginBottom: 2 }}>
+    <form onSubmit={saveAll} className="flow-form">
+      <div className="page-header" style={{ marginBottom: 0 }}>
         <div>
           <div className="page-eyebrow">Yapılandırma</div>
           <h1 className="page-title">Entegrasyonlar &amp; Oturumlar</h1>
@@ -152,10 +152,10 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
       </div>
 
       {/* 01 Agency Profile */}
-      <div className="card">
-        <div className="card-header">
-          <h2 className="card-title">
-            <span className="section-num">01</span> Emlak Ofisi Profili
+      <section className="flow-section">
+        <div className="section-bar">
+          <h2 className="section-title">
+            <span className="section-index">01</span> Emlak Ofisi Profili
           </h2>
         </div>
         <div className="form-grid">
@@ -193,13 +193,13 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
             />
           </div>
         </div>
-      </div>
+      </section>
 
       {/* 02 101evler */}
-      <div className="card">
-        <div className="card-header">
-          <h2 className="card-title">
-            <span className="section-num">02</span>
+      <section className="flow-section">
+        <div className="section-bar">
+          <h2 className="section-title">
+            <span className="section-index">02</span>
             <Link2 size={15} strokeWidth={1.8} /> 101evler (XML Feed &amp; Chrome)
           </h2>
           <button
@@ -236,13 +236,13 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
             />
           </div>
         </div>
-      </div>
+      </section>
 
       {/* 03 Instagram */}
-      <div className="card">
-        <div className="card-header">
-          <h2 className="card-title">
-            <span className="section-num">03</span>
+      <section className="flow-section">
+        <div className="section-bar">
+          <h2 className="section-title">
+            <span className="section-index">03</span>
             <Instagram size={15} strokeWidth={1.8} /> Instagram (Kalıcı Chrome Oturumu)
           </h2>
           <button
@@ -262,13 +262,13 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
             Harici API anahtarı gerekmez. Açılan Chrome penceresinde Instagram hesabınıza bir kez giriş yapın; sonraki ilanlar kapak kartı ve fotoğraflarla tekli veya Carousel olarak paylaşılır.
           </div>
         </div>
-      </div>
+      </section>
 
       {/* 04 Facebook Unified Safety & Groups */}
-      <div className="card">
-        <div className="card-header">
-          <h2 className="card-title">
-            <span className="section-num">04</span>
+      <section className="flow-section">
+        <div className="section-bar">
+          <h2 className="section-title">
+            <span className="section-index">04</span>
             <Users size={15} strokeWidth={1.8} /> Facebook (Marketplace, Ana Sayfa &amp; Gruplar)
           </h2>
           <div className="row-gap">
@@ -491,7 +491,7 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
             </div>
           ))}
         </div>
-      </div>
+      </section>
     </form>
   );
 }

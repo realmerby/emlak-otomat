@@ -36,7 +36,10 @@ export function build101EvlerXml(listings = [], settings = {}) {
         .map((feat) => `        <ozellik>${escapeXml(feat)}</ozellik>`)
         .join('\n');
 
-      const imagesXml = (listing.images || [])
+      const allImages = listing.images || [];
+      const rawOnly = allImages.filter((img) => !img.isSocialCard);
+      const exportImages = rawOnly.length > 0 ? rawOnly : allImages;
+      const imagesXml = exportImages
         .map((img, idx) => {
           const url = img.url?.startsWith('http') ? img.url : `${baseUrl}${img.url || `/uploads/${img.filename}`}`;
           return `        <resim sira="${idx + 1}" kapak="${img.isCover ? 'true' : 'false'}">${escapeXml(url)}</resim>`;

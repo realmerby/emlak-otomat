@@ -126,10 +126,10 @@ export default function PublishCenter({ jobs, activeJobId, onSelectJob, onJobUpd
         </div>
       ) : (
         <div className="jobs-layout">
-          <div className="card" style={{ padding: 14 }}>
-            <div className="card-header" style={{ padding: '4px 4px 0', marginBottom: 10 }}>
-              <h2 className="card-title">Görev Geçmişi</h2>
-              <span className="badge badge-muted tabular">{jobs.length}</span>
+          <aside className="jobs-rail">
+            <div className="section-bar" style={{ marginBottom: 12 }}>
+              <h2 className="section-title">Görev Geçmişi</h2>
+              <span className="section-count tabular">{jobs.length}</span>
             </div>
             <div className="job-list">
               {jobs.map((job) => (
@@ -145,7 +145,7 @@ export default function PublishCenter({ jobs, activeJobId, onSelectJob, onJobUpd
                     </span>
                     {renderBadge(job.status)}
                   </div>
-                  <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 3, color: 'var(--text)' }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 3, color: 'var(--text)', fontFamily: 'var(--font-display)' }}>
                     {job.listingTitle}
                   </div>
                   <div className="tabular" style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
@@ -154,35 +154,33 @@ export default function PublishCenter({ jobs, activeJobId, onSelectJob, onJobUpd
                 </button>
               ))}
             </div>
-          </div>
+          </aside>
 
           {selectedJob && (
-            <div className="stack">
-              <div className="card">
-                <div className="row-between" style={{ flexWrap: 'wrap' }}>
-                  <div>
-                    <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, letterSpacing: '-0.02em' }}>
-                      {selectedJob.listingTitle}
-                    </h2>
-                    <div className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-                      <span className="mono">{selectedJob.id}</span> ·{' '}
-                      {selectedJob.mode === 'live' ? 'Canlı Yayın' : 'Test / Simülasyon'} ·{' '}
-                      {selectedJob.autoSubmit ? 'Tam Otomatik' : 'Onay Modu'}
-                    </div>
+            <div className="job-stage">
+              <div className="job-stage-head">
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 21, fontWeight: 600, letterSpacing: '-0.02em', fontFamily: 'var(--font-display)' }}>
+                    {selectedJob.listingTitle}
+                  </h2>
+                  <div className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                    <span className="mono">{selectedJob.id}</span> ·{' '}
+                    {selectedJob.mode === 'live' ? 'Canlı Yayın' : 'Test / Simülasyon'} ·{' '}
+                    {selectedJob.autoSubmit ? 'Tam Otomatik' : 'Onay Modu'}
                   </div>
-                  {renderBadge(selectedJob.status)}
                 </div>
+                {renderBadge(selectedJob.status)}
               </div>
 
               {selectedJob.channels.map((chId) => {
                 const meta = CHANNEL_META.find((c) => c.id === chId) || { label: chId };
                 const res = selectedJob.results?.[chId] || { status: 'pending', summary: '', steps: [] };
                 return (
-                  <div key={chId} className="card">
-                    <div className="card-header" style={{ marginBottom: 12 }}>
+                  <section key={chId} className="job-channel-block">
+                    <div className="section-bar" style={{ marginBottom: 10 }}>
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text)' }}>{meta.label}</div>
-                        <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                        <div style={{ fontWeight: 600, fontSize: 14.5, color: 'var(--text)', fontFamily: 'var(--font-display)' }}>{meta.label}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
                           {res.summary}
                         </div>
                       </div>
@@ -208,7 +206,7 @@ export default function PublishCenter({ jobs, activeJobId, onSelectJob, onJobUpd
                         ))
                       )}
                     </div>
-                  </div>
+                  </section>
                 );
               })}
             </div>

@@ -6,7 +6,7 @@ import {
   getFacebookSafetyStats,
   findRecentDuplicateMarketplacePost
 } from '../store.js';
-import { generateMarketplaceCaption } from '../../src/utils/captionGenerator.js';
+import { generateMarketplaceCaption, stripMarketplaceSpamTriggers } from '../../src/utils/captionGenerator.js';
 import { getSafetyProfile } from '../../src/utils/facebookSafety.js';
 import {
   normTr,
@@ -15,8 +15,7 @@ import {
   createUniqueFacebookImages,
   simulateNaturalArrival,
   uploadImagesToScope,
-  typeMultilineHumanLike,
-  typeSlowHumanLike
+  typeMultilineHumanLike
 } from './facebookCommon.js';
 
 export function validateMarketplacePreFlight(listing = {}, rawImagePaths = []) {
@@ -40,7 +39,7 @@ export function validateMarketplacePreFlight(listing = {}, rawImagePaths = []) {
   };
 }
 
-function resolveMarketplaceUrl(listing = {}) {
+export function resolveMarketplaceUrl(listing = {}) {
   const cat = normTr(listing.mainCategory);
   const pt = normTr(listing.propertyType);
   if (cat.includes('arsa') || cat.includes('ticari') || pt.includes('arsa') || pt.includes('is yeri') || pt.includes('dukkan') || pt.includes('ofis')) {
@@ -54,7 +53,7 @@ function extractLeadingNumber(value) {
   return match ? match[0] : '';
 }
 
-function mapTransactionPatterns(tx) {
+export function mapTransactionPatterns(tx) {
   const t = normTr(tx);
   if (t.includes('kiralik')) {
     return ['kiralik', 'for rent', 'rent', 'аренда'];
@@ -62,7 +61,7 @@ function mapTransactionPatterns(tx) {
   return ['satilik', 'for sale', 'sale', 'продажа'];
 }
 
-function mapPropertyTypePatterns(propertyType) {
+export function mapPropertyTypePatterns(propertyType) {
   const pt = normTr(propertyType);
   if (pt.includes('daire') || pt.includes('residence') || pt.includes('penthouse')) {
     return ['daire', 'apartman', 'apartment', 'condo', 'квартира'];
@@ -83,6 +82,12 @@ async function fillMarketplaceInput(page, labelPatterns, value, { useSlowTyping 
         String(s || '')
           .toLocaleLowerCase('tr-TR')
           .replace(/\u0307/g, '')
+          .replace(/ğ/g, 'g')
+          .replace(/ü/g, 'u')
+          .replace(/ş/g, 's')
+          .replace(/ı/g, 'i')
+          .replace(/ö/g, 'o')
+          .replace(/ç/g, 'c')
           .replace(/\s+/g, ' ')
           .trim();
       const normalizedPatterns = patterns.map((p) => norm(p));
@@ -97,8 +102,8 @@ async function fillMarketplaceInput(page, labelPatterns, value, { useSlowTyping 
       );
 
       for (const el of inputs) {
-        const r = el.getBoundingClientRect();
-        if (r.width <= 0 || r.height <= 0 || r.left > 680) continue;
+        const rect0 = el.getBoundingClientRect();
+        if (rect0.width <= 0 || rect0.height <= 0 || rect0.left > 680) continue;
 
         const aria = el.getAttribute('aria-label') || '';
         const placeholder = el.getAttribute('placeholder') || '';
@@ -109,6 +114,8 @@ async function fillMarketplaceInput(page, labelPatterns, value, { useSlowTyping 
         const labelText = `${labelEl?.textContent || ''} ${wrapLabel?.textContent || ''} ${aria} ${placeholder} ${name}`;
 
         if (isMatch(labelText)) {
+          el.scrollIntoView({ block: 'center', behavior: 'instant' });
+          const r = el.getBoundingClientRect();
           return { x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() };
         }
       }
@@ -153,6 +160,12 @@ async function selectMarketplaceCombobox(page, labelPatterns, optionPatterns) {
         String(s || '')
           .toLocaleLowerCase('tr-TR')
           .replace(/\u0307/g, '')
+          .replace(/ğ/g, 'g')
+          .replace(/ü/g, 'u')
+          .replace(/ş/g, 's')
+          .replace(/ı/g, 'i')
+          .replace(/ö/g, 'o')
+          .replace(/ç/g, 'c')
           .replace(/\s+/g, ' ')
           .trim();
       const normPatterns = patterns.map((p) => norm(p));
@@ -166,8 +179,8 @@ async function selectMarketplaceCombobox(page, labelPatterns, optionPatterns) {
       );
 
       for (const el of combos) {
-        const r = el.getBoundingClientRect();
-        if (r.width < 60 || r.height < 24 || r.left > 680) continue;
+        const rect0 = el.getBoundingClientRect();
+        if (rect0.width < 60 || rect0.height < 24 || rect0.left > 680) continue;
         const isComboLike =
           el.getAttribute('role') === 'combobox' ||
           el.getAttribute('aria-haspopup') === 'listbox' ||
@@ -176,6 +189,8 @@ async function selectMarketplaceCombobox(page, labelPatterns, optionPatterns) {
 
         const txt = `${el.innerText || ''} ${el.getAttribute('aria-label') || ''}`;
         if (matches(txt)) {
+          el.scrollIntoView({ block: 'center', behavior: 'instant' });
+          const r = el.getBoundingClientRect();
           return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
         }
       }
@@ -196,6 +211,12 @@ async function selectMarketplaceCombobox(page, labelPatterns, optionPatterns) {
         String(s || '')
           .toLocaleLowerCase('tr-TR')
           .replace(/\u0307/g, '')
+          .replace(/ğ/g, 'g')
+          .replace(/ü/g, 'u')
+          .replace(/ş/g, 's')
+          .replace(/ı/g, 'i')
+          .replace(/ö/g, 'o')
+          .replace(/ç/g, 'c')
           .replace(/\s+/g, ' ')
           .trim();
       const normOpts = optPatterns.map((p) => norm(p));
@@ -204,11 +225,13 @@ async function selectMarketplaceCombobox(page, labelPatterns, optionPatterns) {
       );
 
       for (const opt of options) {
-        const r = opt.getBoundingClientRect();
-        if (r.width <= 0 || r.height <= 0) continue;
+        const rect0 = opt.getBoundingClientRect();
+        if (rect0.width <= 0 || rect0.height <= 0) continue;
         const txt = norm(opt.innerText || opt.textContent || '');
         if (!txt) continue;
         if (normOpts.some((p) => txt === p || txt.includes(p))) {
+          opt.scrollIntoView({ block: 'center', behavior: 'instant' });
+          const r = opt.getBoundingClientRect();
           return { x: r.left + r.width / 2, y: r.top + r.height / 2, text: opt.innerText };
         }
       }
@@ -275,6 +298,12 @@ async function findMarketplaceActionButton(page, targetLabels) {
         String(s || '')
           .toLocaleLowerCase('tr-TR')
           .replace(/\u0307/g, '')
+          .replace(/ğ/g, 'g')
+          .replace(/ü/g, 'u')
+          .replace(/ş/g, 's')
+          .replace(/ı/g, 'i')
+          .replace(/ö/g, 'o')
+          .replace(/ç/g, 'c')
           .replace(/\s+/g, ' ')
           .trim();
       const wanted = new Set(labels.map((l) => norm(l)));
@@ -282,10 +311,12 @@ async function findMarketplaceActionButton(page, targetLabels) {
 
       // Priority 1: Exact semantic label match inside left form column (or anywhere visible)
       for (const btn of buttons) {
-        const r = btn.getBoundingClientRect();
-        if (r.width <= 0 || r.height <= 0 || r.left > 720) continue;
+        const rect0 = btn.getBoundingClientRect();
+        if (rect0.width <= 0 || rect0.height <= 0 || rect0.left > 720) continue;
         const txt = norm(btn.innerText || btn.getAttribute('aria-label') || '');
         if (wanted.has(txt)) {
+          btn.scrollIntoView({ block: 'center', behavior: 'instant' });
+          const r = btn.getBoundingClientRect();
           return {
             x: r.left + r.width / 2,
             y: r.top + r.height / 2,
@@ -298,6 +329,7 @@ async function findMarketplaceActionButton(page, targetLabels) {
 
       // Priority 2: Structural fallback — bottom-most wide button in left form column
       let best = null;
+      let bestEl = null;
       for (const btn of buttons) {
         const r = btn.getBoundingClientRect();
         if (r.width < 120 || r.height < 28 || r.height > 60) continue;
@@ -305,9 +337,8 @@ async function findMarketplaceActionButton(page, targetLabels) {
         const txt = (btn.innerText || btn.getAttribute('aria-label') || '').trim();
         if (!txt || txt.length > 28) continue;
         if (!best || r.bottom > best.bottom) {
+          bestEl = btn;
           best = {
-            x: r.left + r.width / 2,
-            y: r.top + r.height / 2,
             bottom: r.bottom,
             disabled: btn.getAttribute('aria-disabled') === 'true' || Boolean(btn.disabled),
             text: txt,
@@ -315,7 +346,19 @@ async function findMarketplaceActionButton(page, targetLabels) {
           };
         }
       }
-      return best;
+      if (best && bestEl) {
+        bestEl.scrollIntoView({ block: 'center', behavior: 'instant' });
+        const r = bestEl.getBoundingClientRect();
+        return {
+          x: r.left + r.width / 2,
+          y: r.top + r.height / 2,
+          bottom: r.bottom,
+          disabled: best.disabled,
+          text: best.text,
+          via: best.via
+        };
+      }
+      return null;
     }, targetLabels)
     .catch(() => null);
 }
@@ -371,12 +414,15 @@ export async function publishToFacebookMarketplace(
     );
     return {
       status: 'ready_for_review',
+      skipped: true,
       summary: `Duplicate koruması: son ${duplicateCooldownHours} saat içinde zaten paylaşıldı`,
       externalUrl: 'https://www.facebook.com/marketplace/you/selling'
     };
   }
 
-  const cleanCaption = String(caption || '').trim() || generateMarketplaceCaption(listing, settings);
+  const cleanCaption =
+    stripMarketplaceSpamTriggers(String(caption || '').trim()) ||
+    generateMarketplaceCaption(listing, settings);
   const target = resolveMarketplaceUrl(listing);
 
   log(

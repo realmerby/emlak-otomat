@@ -66,7 +66,7 @@ export default function PortfolioView({ listings, onDeleted, onRepublish, notify
         </div>
 
         <div className="row-gap">
-          <div className="mode-switch" style={{ width: 210 }}>
+          <div className="mode-switch" style={{ width: 224 }}>
             <button
               type="button"
               className={`mode-btn ${quickMode === 'simulation' ? 'active-sim' : ''}`}
@@ -89,7 +89,7 @@ export default function PortfolioView({ listings, onDeleted, onRepublish, notify
       </div>
 
       {listings.length === 0 ? (
-        <div className="card empty-state">
+        <div className="empty-state">
           <Home size={34} strokeWidth={1.5} color="var(--text-dim)" />
           <h3>Henüz kayıtlı ilan yok</h3>
           <p>Yeni İlan sekmesinden ilk portföyünüzü ekleyip tüm kanallara dağıtabilirsiniz.</p>

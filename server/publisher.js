@@ -339,7 +339,7 @@ async function runJob(job, listing, settings, jobOptions = {}) {
       } else if (channel === 'facebook_feed') {
         outcome = await publishToFacebookFeed(
           listing,
-          jobOptions.facebookFeedCaption || '',
+          jobOptions.facebookFeedCaption || listing.captions?.feed || '',
           imagePaths,
           settings,
           job.autoSubmit,
@@ -350,7 +350,7 @@ async function runJob(job, listing, settings, jobOptions = {}) {
         // STRICT anti-ban rule: Marketplace ALWAYS receives clean raw property photos (never branded social cards!)
         outcome = await publishToFacebookMarketplace(
           listing,
-          jobOptions.facebookMarketplaceCaption || '',
+          jobOptions.facebookMarketplaceCaption || listing.captions?.marketplace || '',
           rawImagePaths,
           settings,
           job.autoSubmit,
@@ -381,7 +381,9 @@ async function runJob(job, listing, settings, jobOptions = {}) {
       }
 
       if (job.mode === 'live' && isFb) {
-        previousFacebookChannelRan = true;
+        if (!outcome.skipped && outcome.status !== 'needs_login') {
+          previousFacebookChannelRan = true;
+        }
         if (outcome.circuitBroken) {
           facebookCircuitBrokenReason = outcome.summary;
         }
@@ -454,7 +456,10 @@ export function startPublishJob({
   facebookUniqueImageHash = null
 }) {
   const settings = getSettings();
-  const safeChannels = Array.isArray(channels) && channels.length > 0 ? channels : ['101evler_xml'];
+  const safeChannels =
+    Array.isArray(channels) && channels.filter(Boolean).length > 0
+      ? Array.from(new Set(channels.filter(Boolean)))
+      : ['101evler_xml'];
   const job = createJob({
     listing,
     channels: safeChannels,

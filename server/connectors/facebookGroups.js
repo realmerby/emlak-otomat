@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { withBrowserPage, detectAuthOrCaptcha, captureDebugSnapshot } from './browserSession.js';
 import {
+  buildListingFingerprint,
   recordFacebookGroupPost,
   getFacebookSafetyStats,
   findRecentDuplicateGroupPost
@@ -361,9 +362,9 @@ export async function publishToFacebookGroups(listing, caption, imagePaths, sett
       break;
     }
 
-    // 2. Duplicate protection (same listing -> same group within cooldown hours)
+    // 2. Duplicate protection (same listing or fingerprint -> same group within cooldown hours)
     if (duplicateCooldownHours > 0) {
-      const dup = findRecentDuplicateGroupPost(listing.id, group.url, duplicateCooldownHours);
+      const dup = findRecentDuplicateGroupPost(listing, group.url, duplicateCooldownHours);
       if (dup) {
         skippedCount++;
         log(
@@ -573,6 +574,7 @@ export async function publishToFacebookGroups(listing, caption, imagePaths, sett
       recordFacebookGroupPost({
         listingId: listing.id,
         listingTitle: listing.title,
+        listingFingerprint: buildListingFingerprint(listing),
         groupId: group.id,
         groupUrl: group.url,
         groupName: group.name,

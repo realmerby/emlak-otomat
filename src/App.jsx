@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Building2, PlusCircle, LayoutGrid, Activity, Settings, ArrowUpRight } from 'lucide-react';
+import { Building2, PlusCircle, LayoutGrid, Activity, Settings, ArrowUpRight, Sun, Moon } from 'lucide-react';
 import ListingStudio from './components/ListingStudio.jsx';
 import PortfolioView from './components/PortfolioView.jsx';
 import PublishCenter from './components/PublishCenter.jsx';
@@ -30,6 +30,22 @@ export default function App() {
   const [activeJobId, setActiveJobId] = useState(null);
   const [online, setOnline] = useState(true);
   const [toast, setToast] = useState(null);
+  const [theme, setTheme] = useState(() => {
+    try {
+      return document.documentElement.dataset.theme || localStorage.getItem('emlakotomat-theme') || 'light';
+    } catch {
+      return 'light';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem('emlakotomat-theme', theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
 
   const notify = useCallback((message, type = 'success') => {
     setToast({ message, type });
@@ -145,6 +161,26 @@ export default function App() {
         </div>
 
         <div className="sidebar-footer">
+          <div className="theme-switch" role="group" aria-label="Tema seçimi">
+            <button
+              type="button"
+              className={`theme-btn ${theme === 'light' ? 'active' : ''}`}
+              aria-pressed={theme === 'light'}
+              onClick={() => setTheme('light')}
+            >
+              <Sun size={13} strokeWidth={1.9} />
+              <span>Açık</span>
+            </button>
+            <button
+              type="button"
+              className={`theme-btn ${theme === 'dark' ? 'active' : ''}`}
+              aria-pressed={theme === 'dark'}
+              onClick={() => setTheme('dark')}
+            >
+              <Moon size={13} strokeWidth={1.9} />
+              <span>Koyu</span>
+            </button>
+          </div>
           <div className="status-row">
             <span className={`status-dot ${online ? '' : 'offline'}`} />
             <span>{online ? 'Sunucu Bağlı' : 'Bağlantı Yok'}</span>

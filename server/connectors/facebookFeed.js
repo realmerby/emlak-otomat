@@ -121,6 +121,7 @@ export async function publishToFacebookFeed(
     log('warn', 'Facebook Ana Sayfa atlandı — bu ilan son 24 saat içinde zaten paylaşıldı.');
     return {
       status: 'ready_for_review',
+      skipped: true,
       summary: 'Duplicate koruması: son 24 saat içinde zaten paylaşıldı',
       externalUrl: 'https://www.facebook.com/'
     };
