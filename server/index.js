@@ -199,7 +199,6 @@ export function createApp() {
       facebookGroupIds = null,
       varyFacebookText = true,
       facebookGroupCaptions = null,
-      facebookMarketplaceCaption = '',
       facebookFeedCaption = '',
       facebookSafetyProfile = null,
       facebookUniqueImageHash = null
@@ -212,7 +211,6 @@ export function createApp() {
       facebookGroupIds,
       varyFacebookText,
       facebookGroupCaptions,
-      facebookMarketplaceCaption,
       facebookFeedCaption,
       facebookSafetyProfile,
       facebookUniqueImageHash

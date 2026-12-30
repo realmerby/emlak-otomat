@@ -9,18 +9,16 @@ import {
 } from './store.js';
 import { publishToInstagramBrowser } from './connectors/instagramBrowser.js';
 import { publishToFacebookGroups } from './connectors/facebookGroups.js';
-import { publishToFacebookMarketplace } from './connectors/facebookMarketplace.js';
 import { publishToFacebookFeed } from './connectors/facebookFeed.js';
 import { publishTo101EvlerBrowser } from './connectors/evler101.js';
 import { randomInt } from './connectors/facebookCommon.js';
 import {
   generateFacebookGroupCaption,
-  generateMarketplaceCaption,
   generateFacebookFeedCaption
 } from '../src/utils/captionGenerator.js';
 import { getSafetyProfile } from '../src/utils/facebookSafety.js';
 
-const FACEBOOK_CHANNELS = new Set(['facebook_groups', 'facebook_marketplace', 'facebook_feed']);
+const FACEBOOK_CHANNELS = new Set(['facebook_groups', 'facebook_feed']);
 
 const listeners = new Map(); // jobId -> Set<res>
 
@@ -188,39 +186,6 @@ async function runSimulationChannel(channel, listing, settings, autoSubmit, log,
       };
     }
 
-    case 'facebook_marketplace': {
-      const profile = getSafetyProfile(jobOptions.facebookSafetyProfile || settings.facebookSafetyProfile);
-      const rawCount = (listing.images || []).filter((img) => !img.isSocialCard).length || imgCount;
-      const mpCaption = generateMarketplaceCaption(listing, settings);
-      const dupHours = Number(
-        settings.facebookMarketplaceDuplicateCooldownHours ?? profile.marketplaceDuplicateCooldownHours ?? 72
-      );
-      log(
-        'info',
-        `Simülasyon: Facebook Marketplace formu açılıyor (${rawCount} çerçevesiz orijinal görsel • ${dupHours}s duplicate koruması)...`
-      );
-      await wait(450);
-      log(
-        'info',
-        `Link/telefon temiz açıklama hazırlandı (${mpCaption.length} karakter), fiyat (${listing.currency}${listing.price}), konum (${listing.district}, ${listing.city}).`
-      );
-      await wait(400);
-      if (autoSubmit) {
-        log('success', 'Simülasyon: Grup çapraz paylaşımı işaretlenmeden Marketplace "Yayınla" simüle edildi.');
-        return {
-          status: 'simulated',
-          summary: `Test başarılı: Marketplace akışı doğrulandı (${rawCount} orijinal görsel, 72s koruma)`,
-          externalUrl: 'https://www.facebook.com/marketplace/create/rental'
-        };
-      }
-      log('warn', 'Simülasyon: Marketplace formu son onayınız için açık bırakıldı.');
-      return {
-        status: 'ready_for_review',
-        summary: 'Test başarılı: Marketplace taslağı hazırlandı',
-        externalUrl: 'https://www.facebook.com/marketplace/create/rental'
-      };
-    }
-
     case 'facebook_groups': {
       const configuredGroups = settings.facebookGroups || [];
       const selectedIds = Array.isArray(jobOptions.facebookGroupIds) && jobOptions.facebookGroupIds.length > 0
@@ -295,7 +260,7 @@ async function runJob(job, listing, settings, jobOptions = {}) {
       let outcome;
       const isFb = FACEBOOK_CHANNELS.has(channel);
 
-      // Global Facebook Circuit Breaker (shared across Feed, Marketplace, and Groups)
+      // Global Facebook Circuit Breaker (shared across Feed and Groups)
       if (job.mode === 'live' && isFb && facebookCircuitBrokenReason) {
         const cbMsg = `🛑 Global Facebook Acil Fren aktif — önceki kanalda kısıtlama algılandığı için "${channel}" durduruldu: ${facebookCircuitBrokenReason}`;
         log('error', cbMsg);
@@ -341,17 +306,6 @@ async function runJob(job, listing, settings, jobOptions = {}) {
           listing,
           jobOptions.facebookFeedCaption || listing.captions?.feed || '',
           imagePaths,
-          settings,
-          job.autoSubmit,
-          log,
-          jobOptions
-        );
-      } else if (channel === 'facebook_marketplace') {
-        // STRICT anti-ban rule: Marketplace ALWAYS receives clean raw property photos (never branded social cards!)
-        outcome = await publishToFacebookMarketplace(
-          listing,
-          jobOptions.facebookMarketplaceCaption || listing.captions?.marketplace || '',
-          rawImagePaths,
           settings,
           job.autoSubmit,
           log,
@@ -450,7 +404,6 @@ export function startPublishJob({
   facebookGroupIds = null,
   varyFacebookText = true,
   facebookGroupCaptions = null,
-  facebookMarketplaceCaption = '',
   facebookFeedCaption = '',
   facebookSafetyProfile = null,
   facebookUniqueImageHash = null
@@ -475,7 +428,6 @@ export function startPublishJob({
       facebookGroupIds,
       varyFacebookText,
       facebookGroupCaptions,
-      facebookMarketplaceCaption,
       facebookFeedCaption,
       facebookSafetyProfile,
       facebookUniqueImageHash

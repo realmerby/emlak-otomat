@@ -269,7 +269,7 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
         <div className="section-bar">
           <h2 className="section-title">
             <span className="section-index">04</span>
-            <Users size={15} strokeWidth={1.8} /> Facebook (Marketplace, Ana Sayfa &amp; Gruplar)
+            <Users size={15} strokeWidth={1.8} /> Facebook (Ana Sayfa &amp; Gruplar)
           </h2>
           <div className="row-gap">
             <button
@@ -308,15 +308,6 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
               </div>
             </div>
             <div className="metric-box">
-              <div className="metric-label">Marketplace (24s)</div>
-              <div className="metric-value">
-                {fbStats.byChannel?.marketplace?.last24h ?? 0}
-                <span style={{ color: 'var(--text-dim)', fontWeight: 400 }}>
-                  /{draft.facebookMarketplaceMaxDailyPosts ?? 4}
-                </span>
-              </div>
-            </div>
-            <div className="metric-box">
               <div className="metric-label">Ana Sayfa (24s)</div>
               <div className="metric-value">
                 {fbStats.byChannel?.feed?.last24h ?? 0}
@@ -350,11 +341,11 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
         <div className="alert alert-warn" style={{ marginBottom: 16 }}>
           <ShieldAlert size={15} style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
-            <strong>Güvenlik Notu:</strong> Tüm Facebook kanalları (Gruplar, Marketplace, Ana Sayfa) tek hesap bütçesi ve kanallar arası soğuma ile korunur. Kısıtlama veya CAPTCHA algılanırsa <strong>Global Acil Fren</strong> kalan işlemleri durdurur.
+            <strong>Güvenlik Notu:</strong> Tüm Facebook kanalları (Gruplar ve Ana Sayfa) tek hesap bütçesi ve kanallar arası soğuma ile korunur. Kısıtlama veya CAPTCHA algılanırsa <strong>Global Acil Fren</strong> kalan işlemleri durdurur.
           </div>
         </div>
 
-        <div className="form-grid-3" style={{ marginBottom: 14 }}>
+        <div className="form-grid" style={{ marginBottom: 14 }}>
           <div className="field">
             <label>Ban Koruma Profili</label>
             <select
@@ -390,33 +381,6 @@ export default function IntegrationsView({ settings, onSaved, notify }) {
               value={draft.facebookDuplicateCooldownHours ?? 24}
               onChange={(e) =>
                 setDraft({ ...draft, facebookDuplicateCooldownHours: Number(e.target.value) })
-              }
-            />
-          </div>
-
-          <div className="field">
-            <label>Marketplace Günlük Limit</label>
-            <input
-              type="number"
-              min="1"
-              max="30"
-              className="input mono"
-              value={draft.facebookMarketplaceMaxDailyPosts ?? 4}
-              onChange={(e) =>
-                setDraft({ ...draft, facebookMarketplaceMaxDailyPosts: Number(e.target.value) })
-              }
-            />
-          </div>
-          <div className="field">
-            <label>Marketplace Tekrar Koruması (saat)</label>
-            <input
-              type="number"
-              min="0"
-              max="336"
-              className="input mono"
-              value={draft.facebookMarketplaceDuplicateCooldownHours ?? 72}
-              onChange={(e) =>
-                setDraft({ ...draft, facebookMarketplaceDuplicateCooldownHours: Number(e.target.value) })
               }
             />
           </div>
