@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   Chrome,
+  Home,
   ImagePlus,
   RefreshCw,
   Search,
@@ -26,7 +27,6 @@ import { FACEBOOK_SAFETY_PROFILES, getSafetyProfile } from '../../utils/facebook
 import { createBrandedSocialCard } from '../../utils/socialCardCanvas.js';
 import {
   MAIN_CATEGORIES,
-  TRANSACTION_TYPES,
   PROPERTY_TYPES_BY_CATEGORY,
   CURRENCIES,
   TITLE_DEED_OPTIONS,
@@ -50,6 +50,12 @@ const STEPS = [
   { num: 2, label: 'İlan Bilgileri' },
   { num: 3, label: 'Koruma Profili' },
   { num: 4, label: 'Önizleme' }
+];
+
+const TX_SEGMENTS = [
+  { value: 'Satılık', label: 'Satılık' },
+  { value: 'Kiralık', label: 'Kiralık' },
+  { value: 'Günlük Kiralık', label: 'Günlük' }
 ];
 
 const DEFAULT_FORM = {
@@ -88,18 +94,32 @@ const DEFAULT_FORM = {
   tour360: ''
 };
 
+function ToggleSwitch({ checked, onChange, ariaLabel }) {
+  return (
+    <span className="ui-toggle">
+      <input
+        type="checkbox"
+        checked={Boolean(checked)}
+        onChange={(e) => onChange(e.target.checked)}
+        aria-label={ariaLabel}
+      />
+      <span className="ui-toggle-track" />
+    </span>
+  );
+}
+
 export default function UserListingWizard({ settings, onSettingsUpdated, onPublished, notify }) {
   const [step, setStep] = useState(1);
   const [groupPickerOpen, setGroupPickerOpen] = useState(false);
 
   // Step 1: Platforms & Facebook Groups
-  const [selectedPlatforms, setSelectedPlatforms] = useState(['101evler', 'instagram']);
+  const [selectedPlatforms, setSelectedPlatforms] = useState(['instagram', '101evler']);
   const [selectedFbGroupIds, setSelectedFbGroupIds] = useState([]);
   const [fbGroupSearch, setFbGroupSearch] = useState('');
   const [syncingFbGroups, setSyncingFbGroups] = useState(false);
   const [openingFbLogin, setOpeningFbLogin] = useState(false);
 
-  // Step 2: Listing form & photos
+  // Step 2: Listing details & photos
   const [form, setForm] = useState(DEFAULT_FORM);
   const [photos, setPhotos] = useState([]);
   const [coverIdx, setCoverIdx] = useState(0);
@@ -196,7 +216,7 @@ export default function UserListingWizard({ settings, onSettingsUpdated, onPubli
     }
   }, [form, settings, captionsDirty]);
 
-  // Generate social card preview only when entering Step 4 (Preview)
+  // Generate social card preview only on Step 4 (Preview)
   useEffect(() => {
     if (step !== 4) return;
     let active = true;
@@ -226,7 +246,6 @@ export default function UserListingWizard({ settings, onSettingsUpdated, onPubli
     };
   }, []);
 
-  // Keep previewPlatformId synced with selectedPlatforms
   useEffect(() => {
     if (selectedPlatforms.length > 0 && !selectedPlatforms.includes(previewPlatformId)) {
       setPreviewPlatformId(selectedPlatforms[0]);
@@ -419,6 +438,7 @@ export default function UserListingWizard({ settings, onSettingsUpdated, onPubli
 
   function goToStep(target) {
     if (target < step) {
+      setGroupPickerOpen(false);
       setStep(target);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -514,1029 +534,1186 @@ export default function UserListingWizard({ settings, onSettingsUpdated, onPubli
     }
   }
 
-  // Dedicated Facebook Group Picker sub-page (opened from Step 1)
+  // Right Vertical Stepper Drawer (Matches left rail in reference images, placed on RIGHT)
+  const rightStepperRail = (
+    <aside className="wizard-right-rail" aria-label="İlan adımları">
+      <div className="wizard-rail-header">
+        <Home size={16} strokeWidth={1.8} />
+        <span>Yeni İlan</span>
+      </div>
+
+      <nav className="wizard-vstepper">
+        {STEPS.map((s, idx) => {
+          const isDone = step > s.num;
+          const isActive = step === s.num;
+          return (
+            <div key={s.num} className="wizard-vstep-row">
+              <button
+                type="button"
+                className={`wizard-vstep-btn ${isActive ? 'active' : ''} ${isDone ? 'done' : ''}`}
+                disabled={s.num > step}
+                onClick={() => goToStep(s.num)}
+              >
+                <span className="wizard-vstep-circle">
+                  {isDone ? <Check size={12} strokeWidth={2.5} /> : s.num}
+                </span>
+                <span>{s.label}</span>
+              </button>
+              {idx < STEPS.length - 1 && (
+                <div className={`wizard-vstep-line ${isDone ? 'done' : ''}`} />
+              )}
+            </div>
+          );
+        })}
+      </nav>
+    </aside>
+  );
+
+  // Sub-page: Dedicated Facebook Group Picker (keeps Right Stepper Rail!)
   if (groupPickerOpen) {
     return (
-      <div className="wizard-wrap">
-        <div className="wizard-head">
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => setGroupPickerOpen(false)}
-          >
-            <ArrowLeft size={14} /> Geri Dön
-          </button>
-          <div className="row-gap">
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={openingFbLogin}
-              onClick={handleOpenFacebookLogin}
-            >
-              <Chrome size={14} />
-              {openingFbLogin ? 'Açılıyor...' : 'Facebook Oturumu'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              disabled={syncingFbGroups}
-              onClick={handleSyncFacebookGroups}
-            >
-              <RefreshCw size={14} className={syncingFbGroups ? 'spin' : ''} />
-              {syncingFbGroups ? 'Getiriliyor...' : 'Gruplarımı Getir'}
-            </button>
-          </div>
-        </div>
-
-        <h1 className="wizard-title">Facebook Gruplarını Seçin</h1>
-
-        {realFacebookGroups.length === 0 ? (
-          <div className="wizard-empty">
-            <Users size={30} strokeWidth={1.6} color="var(--text-dim)" />
-            <p>Kayıtlı Facebook grubu bulunamadı.</p>
-            <div className="row-gap" style={{ justifyContent: 'center' }}>
+      <div className="wizard-shell">
+        <div className="wizard-stage">
+          <div className="wizard-stage-inner">
+            <div className="wizard-head">
               <button
                 type="button"
-                className="btn btn-primary"
-                disabled={syncingFbGroups}
-                onClick={handleSyncFacebookGroups}
+                className="btn btn-sm"
+                onClick={() => setGroupPickerOpen(false)}
               >
-                <RefreshCw size={14} className={syncingFbGroups ? 'spin' : ''} />
-                {syncingFbGroups ? 'Getiriliyor...' : 'Gruplarımı Getir'}
+                <ArrowLeft size={14} /> Geri Dön
               </button>
-              <button
-                type="button"
-                className="btn"
-                disabled={openingFbLogin}
-                onClick={handleOpenFacebookLogin}
-              >
-                <Chrome size={14} /> Facebook Oturumunu Aç
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="row-between" style={{ marginBottom: 14, gap: 10, flexWrap: 'wrap' }}>
-              <div className="fb-search-wrap" style={{ maxWidth: 360 }}>
-                <Search size={14} color="var(--text-dim)" />
-                <input
-                  className="fb-search-input"
-                  placeholder="Grup ara..."
-                  value={fbGroupSearch}
-                  onChange={(e) => setFbGroupSearch(e.target.value)}
-                />
-              </div>
               <div className="row-gap">
                 <button
                   type="button"
                   className="btn btn-sm"
-                  onClick={() =>
-                    setSelectedFbGroupIds((prev) =>
-                      Array.from(new Set([...prev, ...filteredFacebookGroups.map((g) => g.id)]))
-                    )
-                  }
+                  disabled={openingFbLogin}
+                  onClick={handleOpenFacebookLogin}
                 >
-                  Tümünü Seç
+                  <Chrome size={14} />
+                  {openingFbLogin ? 'Açılıyor...' : 'Facebook Oturumu'}
                 </button>
                 <button
                   type="button"
-                  className="btn btn-sm"
-                  onClick={() => setSelectedFbGroupIds([])}
+                  className="btn btn-primary btn-sm"
+                  disabled={syncingFbGroups}
+                  onClick={handleSyncFacebookGroups}
                 >
-                  Temizle
+                  <RefreshCw size={14} className={syncingFbGroups ? 'spin' : ''} />
+                  {syncingFbGroups ? 'Getiriliyor...' : 'Gruplarımı Getir'}
                 </button>
               </div>
             </div>
 
-            <div className="wizard-group-grid">
-              {filteredFacebookGroups.map((grp) => {
-                const isSelected = selectedFbGroupIds.includes(grp.id);
-                return (
-                  <button
-                    key={grp.id}
-                    type="button"
-                    className={`wizard-group-card ${isSelected ? 'selected' : ''}`}
-                    onClick={() => toggleFbGroup(grp.id)}
-                  >
-                    <span className={`fb-check ${isSelected ? 'checked' : ''}`}>
-                      {isSelected && <Check size={11} strokeWidth={3} />}
-                    </span>
-                    <span className="fb-group-name">{grp.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        )}
+            <div className="wizard-eyebrow">ADIM 1 / 4 · FACEBOOK GRUPLARI</div>
+            <h1 className="wizard-heading">Facebook Gruplarını Seçin</h1>
+            <p className="wizard-sub">
+              İlanınızın paylaşılacağı emlak gruplarını tek tek işaretleyin.
+            </p>
 
-        <div className="wizard-footer">
-          <span className="wizard-meta tabular">{selectedFbGroupIds.length} grup seçili</span>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setGroupPickerOpen(false)}
-          >
-            Seçimi Onayla
-          </button>
+            {realFacebookGroups.length === 0 ? (
+              <div className="wizard-empty">
+                <Users size={28} strokeWidth={1.6} color="var(--text-muted)" />
+                <p style={{ margin: 0 }}>Kayıtlı Facebook grubu bulunamadı.</p>
+                <div className="row-gap" style={{ justifyContent: 'center' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={syncingFbGroups}
+                    onClick={handleSyncFacebookGroups}
+                  >
+                    <RefreshCw size={14} className={syncingFbGroups ? 'spin' : ''} />
+                    {syncingFbGroups ? 'Getiriliyor...' : 'Gruplarımı Getir'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={openingFbLogin}
+                    onClick={handleOpenFacebookLogin}
+                  >
+                    <Chrome size={14} /> Facebook Oturumunu Aç
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="wizard-card">
+                <div className="row-between" style={{ marginBottom: 14, gap: 10, flexWrap: 'wrap' }}>
+                  <div className="fb-search-wrap" style={{ maxWidth: 340 }}>
+                    <Search size={14} color="var(--text-muted)" />
+                    <input
+                      className="fb-search-input"
+                      placeholder="Grup ara..."
+                      value={fbGroupSearch}
+                      onChange={(e) => setFbGroupSearch(e.target.value)}
+                    />
+                  </div>
+                  <div className="row-gap">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() =>
+                        setSelectedFbGroupIds((prev) =>
+                          Array.from(
+                            new Set([...prev, ...filteredFacebookGroups.map((g) => g.id)])
+                          )
+                        )
+                      }
+                    >
+                      Tümünü Seç
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setSelectedFbGroupIds([])}
+                    >
+                      Temizle
+                    </button>
+                  </div>
+                </div>
+
+                <div className="wizard-group-grid">
+                  {filteredFacebookGroups.map((grp) => {
+                    const isSelected = selectedFbGroupIds.includes(grp.id);
+                    return (
+                      <button
+                        key={grp.id}
+                        type="button"
+                        className={`wizard-group-card ${isSelected ? 'selected' : ''}`}
+                        onClick={() => toggleFbGroup(grp.id)}
+                      >
+                        <span className={`fb-check ${isSelected ? 'checked' : ''}`}>
+                          {isSelected && <Check size={11} strokeWidth={3} />}
+                        </span>
+                        <span className="fb-group-name">{grp.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="wizard-sticky-footer">
+            <div className="wizard-sticky-footer-inner">
+              <span className="wizard-selection-count tabular">
+                {selectedFbGroupIds.length} grup seçili
+              </span>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setGroupPickerOpen(false)}
+              >
+                Seçimi Onayla
+              </button>
+            </div>
+          </div>
         </div>
+
+        {rightStepperRail}
       </div>
     );
   }
 
   return (
-    <div className="wizard-wrap">
-      {/* Stepper */}
-      <nav className="wizard-stepper" aria-label="İlan adımları">
-        {STEPS.map((s) => {
-          const isDone = step > s.num;
-          const isActive = step === s.num;
-          return (
-            <button
-              key={s.num}
-              type="button"
-              className={`wizard-step ${isActive ? 'active' : ''} ${isDone ? 'done' : ''}`}
-              disabled={s.num > step}
-              onClick={() => goToStep(s.num)}
-            >
-              <span className="wizard-step-num">
-                {isDone ? <Check size={12} strokeWidth={2.5} /> : s.num}
-              </span>
-              <span className="wizard-step-label">{s.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+    <div className="wizard-shell">
+      <div className="wizard-stage">
+        <div className="wizard-stage-inner">
+          {/* STEP 1: PLATFORMS (Matches Reference Image 1) */}
+          {step === 1 && (
+            <div>
+              <div className="wizard-eyebrow">ADIM 1 / 4</div>
+              <h1 className="wizard-heading">
+                İlanınızı hangi platformlarda paylaşmak istiyorsunuz?
+              </h1>
+              <p className="wizard-sub">
+                Yayınlamak istediğiniz kanalları seçin, formatlar otomatik uyarlanır.
+              </p>
 
-      {/* STEP 1: PLATFORM SELECTION */}
-      {step === 1 && (
-        <div className="wizard-body">
-          <h1 className="wizard-title">İlanınızı hangi platformlarda paylaşmak istiyorsunuz?</h1>
+              <div className="platform-grid-ref">
+                {USER_PLATFORMS.map((plat) => {
+                  const Icon = plat.icon;
+                  const checked = selectedPlatforms.includes(plat.id);
+                  return (
+                    <button
+                      key={plat.id}
+                      type="button"
+                      className={`platform-card-ref ${checked ? 'selected' : ''}`}
+                      onClick={() => togglePlatform(plat.id)}
+                    >
+                      <div className="platform-card-head">
+                        <div className={`platform-icon-box tone-${plat.tone}`}>
+                          <Icon size={20} strokeWidth={1.75} />
+                        </div>
+                        <span className="platform-radio-circle">
+                          {checked && <Check size={12} strokeWidth={2.8} />}
+                        </span>
+                      </div>
 
-          <div className="platform-select-grid">
-            {USER_PLATFORMS.map((plat) => {
-              const Icon = plat.icon;
-              const checked = selectedPlatforms.includes(plat.id);
-              return (
-                <button
-                  key={plat.id}
-                  type="button"
-                  className={`platform-select-card ${checked ? 'selected' : ''}`}
-                  onClick={() => togglePlatform(plat.id)}
-                >
-                  <div className="platform-select-top">
-                    <div className="platform-select-icon">
-                      <Icon size={20} strokeWidth={1.7} />
-                    </div>
-                    <span className={`platform-check ${checked ? 'checked' : ''}`}>
-                      {checked && <Check size={13} strokeWidth={2.8} />}
+                      <div className="platform-card-title">{plat.label}</div>
+                      <div className="platform-card-desc">{plat.desc}</div>
+
+                      {checked && plat.id === 'facebook_groups' && (
+                        <div className="platform-card-badges">
+                          <span className="neutral-tag tabular">
+                            {selectedFbGroupIds.length > 0
+                              ? `${selectedFbGroupIds.length} grup seçili`
+                              : 'Grup seçilmedi'}
+                          </span>
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedPlatforms.includes('facebook_groups') && (
+                <div className="wizard-group-bar">
+                  <div className="wizard-group-bar-left">
+                    <Users size={16} strokeWidth={1.8} color="var(--accent)" />
+                    <span>
+                      {selectedFacebookGroups.length > 0
+                        ? `${selectedFacebookGroups.length} Facebook grubu seçildi`
+                        : 'Paylaşım yapılacak Facebook gruplarını seçin'}
                     </span>
                   </div>
-                  <div className="platform-select-label">{plat.label}</div>
-                  {plat.id === 'facebook_groups' && checked && (
-                    <div className="platform-select-meta tabular">
-                      {selectedFbGroupIds.length > 0
-                        ? `${selectedFbGroupIds.length} grup seçili`
-                        : 'Grup seçilmedi'}
-                    </div>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {selectedPlatforms.includes('facebook_groups') && (
-            <div className="wizard-group-cta">
-              <div className="wizard-group-cta-info">
-                <Users size={16} strokeWidth={1.8} />
-                <span>
-                  {selectedFacebookGroups.length > 0
-                    ? `${selectedFacebookGroups.length} Facebook grubu seçildi`
-                    : 'Paylaşım yapılacak Facebook gruplarını seçin'}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setGroupPickerOpen(true)}
-              >
-                {selectedFacebookGroups.length > 0 ? 'Grupları Düzenle' : 'Facebook Gruplarını Seç'}
-                <ArrowRight size={13} />
-              </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setGroupPickerOpen(true)}
+                  >
+                    {selectedFacebookGroups.length > 0
+                      ? 'Grupları Düzenle'
+                      : 'Facebook Gruplarını Seç'}
+                    <ArrowRight size={13} />
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
-          <div className="wizard-footer">
-            <span className="wizard-meta tabular">{selectedPlatforms.length} platform seçili</span>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={selectedPlatforms.length === 0}
-              onClick={handleStep1Next}
-            >
-              İleri <ArrowRight size={15} />
-            </button>
-          </div>
-        </div>
-      )}
+          {/* STEP 2: LISTING DETAILS (Matches Reference Image 2 — NO live preview!) */}
+          {step === 2 && (
+            <div>
+              <div className="wizard-eyebrow">ADIM 2 / 4</div>
+              <h1 className="wizard-heading" style={{ marginBottom: 24 }}>
+                İlan Bilgileri
+              </h1>
 
-      {/* STEP 2: LISTING DETAILS FORM (NO LIVE PREVIEW) */}
-      {step === 2 && (
-        <div className="wizard-body">
-          <h1 className="wizard-title">İlan Bilgileri</h1>
+              {/* Fotoğraflar */}
+              <div className="wizard-section-group">
+                <div className="wizard-section-head">
+                  <h2 className="wizard-section-title">Fotoğraflar</h2>
+                  <label className="ui-toggle-label">
+                    <span>Sosyal medya kapak kartı oluştur</span>
+                    <ToggleSwitch
+                      checked={useSocialCard}
+                      onChange={setUseSocialCard}
+                      ariaLabel="Sosyal medya kapak kartı oluştur"
+                    />
+                  </label>
+                </div>
 
-          <div className="flow-form">
-            {/* Photos */}
-            <section className="flow-section">
-              <div className="section-bar">
-                <h2 className="section-title">Fotoğraflar</h2>
-                <label className="row-gap" style={{ fontSize: 12.5, color: 'var(--text-muted)', cursor: 'pointer' }}>
+                <div
+                  className={`photo-strip-card ${dragging ? 'dragging' : ''}`}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragging(true);
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragging(false);
+                    addFiles(e.dataTransfer.files);
+                  }}
+                >
+                  <div className="photo-strip-grid">
+                    {photos.map((photo, idx) => (
+                      <div
+                        key={photo.id}
+                        className={`photo-tile ${idx === coverIdx ? 'cover' : ''}`}
+                      >
+                        <img src={photo.preview} alt={`Fotoğraf ${idx + 1}`} />
+                        {idx === coverIdx && <span className="photo-cover-tag">Kapak</span>}
+                        <div className="photo-tile-actions">
+                          <button
+                            type="button"
+                            className="photo-action-btn"
+                            title="Kapak yap"
+                            onClick={() => setCoverIdx(idx)}
+                          >
+                            <Star size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            className="photo-action-btn danger"
+                            title="Kaldır"
+                            onClick={() => removePhoto(idx)}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+
+                    {photos.length < 10 && (
+                      <button
+                        type="button"
+                        className="photo-add-tile"
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        <ImagePlus size={19} strokeWidth={1.6} />
+                        <span className="photo-add-title">Fotoğraf ekle</span>
+                        <span className="photo-add-count">{photos.length} / 10</span>
+                      </button>
+                    )}
+                  </div>
                   <input
-                    type="checkbox"
-                    checked={useSocialCard}
-                    onChange={(e) => setUseSocialCard(e.target.checked)}
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    hidden
+                    onChange={(e) => addFiles(e.target.files)}
                   />
-                  Sosyal medya kapak kartı oluştur
-                </label>
+                </div>
               </div>
 
-              <div
-                className={`dropzone ${dragging ? 'dragging' : ''}`}
-                onClick={() => fileInputRef.current?.click()}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragging(true);
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragging(false);
-                  addFiles(e.dataTransfer.files);
-                }}
-              >
-                <ImagePlus size={22} strokeWidth={1.6} className="dropzone-icon" />
-                <div className="dropzone-title">Fotoğrafları sürükleyin veya seçin</div>
-                <div className="dropzone-sub">JPG, PNG, WEBP · En fazla 10 fotoğraf</div>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  hidden
-                  onChange={(e) => addFiles(e.target.files)}
-                />
-              </div>
+              {/* Temel Bilgiler */}
+              <div className="wizard-section-group">
+                <div className="wizard-section-head">
+                  <h2 className="wizard-section-title">Temel Bilgiler</h2>
+                </div>
 
-              {photos.length > 0 && (
-                <div className="thumb-grid">
-                  {photos.map((photo, idx) => (
-                    <div key={photo.id} className={`thumb-item ${idx === coverIdx ? 'cover' : ''}`}>
-                      <img src={photo.preview} alt={`Fotoğraf ${idx + 1}`} />
-                      {idx === coverIdx && <span className="thumb-badge">KAPAK</span>}
-                      <div className="thumb-actions">
+                <div className="wizard-card wizard-card-stack">
+                  <div
+                    className="form-row-3"
+                    style={{ gridTemplateColumns: '1.25fr 1fr 1fr' }}
+                  >
+                    <div className="field">
+                      <label>İşlem Tipi</label>
+                      <div className="seg-control" role="radiogroup" aria-label="İşlem Tipi">
+                        {TX_SEGMENTS.map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            className={`seg-btn ${form.transactionType === opt.value ? 'active' : ''}`}
+                            onClick={() => setForm({ ...form, transactionType: opt.value })}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="field">
+                      <label>Kategori</label>
+                      <select
+                        className="select"
+                        value={form.mainCategory}
+                        onChange={(e) => handleCategoryChange(e.target.value)}
+                      >
+                        {MAIN_CATEGORIES.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field">
+                      <label>Emlak Tipi</label>
+                      <select
+                        className="select"
+                        value={form.propertyType}
+                        onChange={(e) => setForm({ ...form, propertyType: e.target.value })}
+                      >
+                        {availablePropertyTypes.map((pt) => (
+                          <option key={pt} value={pt}>
+                            {pt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Integrated Currency Price & Aidat */}
+                  <div className="form-row-2">
+                    <div className="field">
+                      <label>Fiyat</label>
+                      <div className="currency-field">
+                        <select
+                          className="currency-prefix-select"
+                          aria-label="Fiyat para birimi"
+                          value={form.currency}
+                          onChange={(e) => setForm({ ...form, currency: e.target.value })}
+                        >
+                          {CURRENCIES.map((c) => (
+                            <option key={c.value} value={c.value}>
+                              {c.value}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="number"
+                          min="0"
+                          className="currency-field-input"
+                          placeholder="165000"
+                          value={form.price}
+                          onChange={(e) => setForm({ ...form, price: e.target.value })}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="field">
+                      <label>Aidat</label>
+                      <div className="currency-field">
+                        <select
+                          className="currency-prefix-select"
+                          aria-label="Aidat para birimi"
+                          value={form.siteFeeCurrency}
+                          onChange={(e) => setForm({ ...form, siteFeeCurrency: e.target.value })}
+                        >
+                          {CURRENCIES.map((c) => (
+                            <option key={c.value} value={c.value}>
+                              {c.value}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="number"
+                          min="0"
+                          className="currency-field-input"
+                          placeholder="40"
+                          value={form.siteFee}
+                          onChange={(e) => setForm({ ...form, siteFee: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Koçan & Ref No */}
+                  <div className="form-row-2">
+                    <div className="field">
+                      <label>Koçan Tipi</label>
+                      <select
+                        className="select"
+                        value={form.titleDeed}
+                        onChange={(e) => setForm({ ...form, titleDeed: e.target.value })}
+                      >
+                        <option value="">Seçiniz</option>
+                        {TITLE_DEED_OPTIONS.map((td) => (
+                          <option key={td} value={td}>
+                            {td}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field">
+                      <label>Referans No</label>
+                      <input
+                        className="input"
+                        placeholder="KV-2026-01"
+                        value={form.refNo}
+                        onChange={(e) => setForm({ ...form, refNo: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  {isRental && (
+                    <div className="form-row-2">
+                      <div className="field">
+                        <label>Minimum Kiralama Süresi</label>
+                        <select
+                          className="select"
+                          value={form.priceFreq}
+                          onChange={(e) => setForm({ ...form, priceFreq: e.target.value })}
+                        >
+                          <option value="">Seçiniz</option>
+                          {PRICE_FREQ_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="field">
+                        <label>Kira Ödeme Aralığı</label>
+                        <select
+                          className="select"
+                          value={form.payInterval}
+                          onChange={(e) => setForm({ ...form, payInterval: e.target.value })}
+                        >
+                          <option value="">Seçiniz</option>
+                          {PAY_INTERVAL_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Binary Segmented Controls: Takasa Açık & Site İçinde */}
+                  <div className="form-row-2">
+                    <div className="field">
+                      <label>Takasa Açık</label>
+                      <div className="seg-control" role="radiogroup" aria-label="Takasa Açık">
                         <button
                           type="button"
-                          className="icon-btn"
-                          title="Kapak yap"
-                          onClick={() => setCoverIdx(idx)}
+                          className={`seg-btn ${form.swap === 'Evet' ? 'active' : ''}`}
+                          onClick={() => setForm({ ...form, swap: 'Evet' })}
                         >
-                          <Star size={12} />
+                          Evet
                         </button>
                         <button
                           type="button"
-                          className="icon-btn danger"
-                          title="Kaldır"
-                          onClick={() => removePhoto(idx)}
+                          className={`seg-btn ${form.swap !== 'Evet' ? 'active-neutral' : ''}`}
+                          onClick={() => setForm({ ...form, swap: 'Hayır' })}
                         >
-                          <Trash2 size={12} />
+                          Hayır
                         </button>
+                      </div>
+                    </div>
+
+                    <div className="field">
+                      <label>Site İçinde</label>
+                      <div className="seg-control" role="radiogroup" aria-label="Site İçinde">
+                        <button
+                          type="button"
+                          className={`seg-btn ${form.inResidence === 'Evet' ? 'active' : ''}`}
+                          onClick={() => setForm({ ...form, inResidence: 'Evet' })}
+                        >
+                          Evet
+                        </button>
+                        <button
+                          type="button"
+                          className={`seg-btn ${form.inResidence !== 'Evet' ? 'active-neutral' : ''}`}
+                          onClick={() => setForm({ ...form, inResidence: 'Hayır' })}
+                        >
+                          Hayır
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="form-row-2">
+                    <div className="field">
+                      <label>İlan Statüsü</label>
+                      <select
+                        className="select"
+                        value={form.propertyStatus}
+                        onChange={(e) => setForm({ ...form, propertyStatus: e.target.value })}
+                      >
+                        {STATUS_OPTIONS.map((st) => (
+                          <option key={st.value} value={st.value}>
+                            {st.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Konum */}
+              <div className="wizard-section-group">
+                <div className="wizard-section-head">
+                  <h2 className="wizard-section-title">Konum</h2>
+                </div>
+
+                <div className="wizard-card wizard-card-stack">
+                  <div className="form-row-2">
+                    <div className="field">
+                      <label>Şehir</label>
+                      <select
+                        className="select"
+                        value={form.city}
+                        onChange={(e) => setForm({ ...form, city: e.target.value, district: '' })}
+                      >
+                        {CITIES.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field">
+                      <label>Bölge</label>
+                      <input
+                        className="input"
+                        list="user-districts-list"
+                        placeholder="Alsancak"
+                        value={form.district}
+                        onChange={(e) => setForm({ ...form, district: e.target.value })}
+                      />
+                      <datalist id="user-districts-list">
+                        {districtSuggestions.map((d) => (
+                          <option key={d} value={d} />
+                        ))}
+                      </datalist>
+                    </div>
+                  </div>
+
+                  <div className="wizard-toggle-row" style={{ paddingTop: 10, paddingBottom: 0 }}>
+                    <span className="wizard-toggle-title">Harita konumunu göster</span>
+                    <ToggleSwitch
+                      checked={Boolean(form.locationVisible)}
+                      onChange={(val) => setForm({ ...form, locationVisible: val })}
+                      ariaLabel="Harita konumunu göster"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Emlak Detayları */}
+              <div className="wizard-section-group">
+                <div className="wizard-section-head">
+                  <h2 className="wizard-section-title">Emlak Detayları</h2>
+                </div>
+
+                <div className="wizard-card">
+                  <div className="form-row-3">
+                    <div className="field">
+                      <label>Oda Sayısı</label>
+                      <select
+                        className="select"
+                        value={form.rooms}
+                        onChange={(e) => setForm({ ...form, rooms: e.target.value })}
+                      >
+                        <option value="">Seçiniz</option>
+                        {ROOM_OPTIONS.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field">
+                      <label>Alan (m²)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        className="input"
+                        placeholder="145"
+                        value={form.areaSqm}
+                        onChange={(e) => setForm({ ...form, areaSqm: e.target.value })}
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label>Arsa (m²)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        className="input"
+                        placeholder="Opsiyonel"
+                        value={form.landSizeSqm}
+                        onChange={(e) => setForm({ ...form, landSizeSqm: e.target.value })}
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label>Banyo</label>
+                      <select
+                        className="select"
+                        value={form.bathrooms}
+                        onChange={(e) => setForm({ ...form, bathrooms: e.target.value })}
+                      >
+                        <option value="">Seçiniz</option>
+                        {BATH_OPTIONS.map((b) => (
+                          <option key={b} value={b}>
+                            {b}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field">
+                      <label>Bulunduğu Kat</label>
+                      <select
+                        className="select"
+                        value={form.floor}
+                        onChange={(e) => setForm({ ...form, floor: e.target.value })}
+                      >
+                        <option value="">Seçiniz</option>
+                        {FLOOR_OPTIONS.map((fl) => (
+                          <option key={fl} value={fl}>
+                            {fl}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field">
+                      <label>Bina Kat Sayısı</label>
+                      <select
+                        className="select"
+                        value={form.totalFloors}
+                        onChange={(e) => setForm({ ...form, totalFloors: e.target.value })}
+                      >
+                        <option value="">Seçiniz</option>
+                        {TOTAL_FLOOR_OPTIONS.map((tf) => (
+                          <option key={tf} value={tf}>
+                            {tf}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field">
+                      <label>Bina Yaşı</label>
+                      <select
+                        className="select"
+                        value={form.buildingAge}
+                        onChange={(e) => setForm({ ...form, buildingAge: e.target.value })}
+                      >
+                        <option value="">Seçiniz</option>
+                        {BUILDING_AGE_OPTIONS.map((age) => (
+                          <option key={age} value={age}>
+                            {age}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field" style={{ gridColumn: 'span 2' }}>
+                      <label>Eşya Durumu</label>
+                      <select
+                        className="select"
+                        value={form.furnished}
+                        onChange={(e) => setForm({ ...form, furnished: e.target.value })}
+                      >
+                        <option value="">Seçiniz</option>
+                        {FURNISHED_OPTIONS.map((fu) => (
+                          <option key={fu} value={fu}>
+                            {fu}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Özellikler */}
+              <div className="wizard-section-group">
+                <div className="wizard-section-head">
+                  <h2 className="wizard-section-title">Özellikler</h2>
+                  <span className="wizard-meta tabular">{form.features.length} seçili</span>
+                </div>
+
+                <div className="wizard-card wizard-card-stack">
+                  {FEATURE_GROUPS.map((grp) => (
+                    <div key={grp.key}>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 600,
+                          color: 'var(--text-muted)',
+                          marginBottom: 8
+                        }}
+                      >
+                        {grp.title}
+                      </div>
+                      <div className="chip-list">
+                        {grp.items.map((feat) => {
+                          const active = form.features.includes(feat);
+                          return (
+                            <button
+                              key={feat}
+                              type="button"
+                              className={`chip ${active ? 'selected' : ''}`}
+                              onClick={() => toggleFeature(feat)}
+                            >
+                              {feat}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   ))}
                 </div>
-              )}
-            </section>
-
-            {/* Basic info */}
-            <section className="flow-section">
-              <div className="section-bar">
-                <h2 className="section-title">Temel Bilgiler</h2>
-                {Number(form.price) > 0 && (
-                  <span className="section-count tabular">{formatPrice(form.price, form.currency)}</span>
-                )}
               </div>
 
-              <div className="form-grid">
-                <div className="field">
-                  <label>İşlem Tipi</label>
-                  <select
-                    className="select"
-                    value={form.transactionType}
-                    onChange={(e) => setForm({ ...form, transactionType: e.target.value })}
+              {/* Başlık ve Açıklama */}
+              <div className="wizard-section-group" style={{ marginBottom: 0 }}>
+                <div className="wizard-section-head">
+                  <h2 className="wizard-section-title">Başlık ve Açıklama</h2>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setShowMediaExtras((v) => !v)}
                   >
-                    {TRANSACTION_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
+                    <Video size={13} /> Ek Alanlar
+                    {showMediaExtras ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                  </button>
                 </div>
 
-                <div className="field">
-                  <label>Kategori</label>
-                  <select
-                    className="select"
-                    value={form.mainCategory}
-                    onChange={(e) => handleCategoryChange(e.target.value)}
-                  >
-                    {MAIN_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="field">
-                  <label>Emlak Tipi</label>
-                  <select
-                    className="select"
-                    value={form.propertyType}
-                    onChange={(e) => setForm({ ...form, propertyType: e.target.value })}
-                  >
-                    {availablePropertyTypes.map((pt) => (
-                      <option key={pt} value={pt}>
-                        {pt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="field">
-                  <label>Fiyat</label>
-                  <div className="price-group">
-                    <select
-                      className="select"
-                      value={form.currency}
-                      onChange={(e) => setForm({ ...form, currency: e.target.value })}
-                    >
-                      {CURRENCIES.map((c) => (
-                        <option key={c.value} value={c.value}>
-                          {c.value}
-                        </option>
-                      ))}
-                    </select>
+                <div className="wizard-card wizard-card-stack">
+                  <div className="field">
+                    <label>İlan Başlığı *</label>
                     <input
-                      type="number"
-                      min="0"
                       className="input"
-                      placeholder="165000"
-                      value={form.price}
-                      onChange={(e) => setForm({ ...form, price: e.target.value })}
+                      placeholder="Girne Alsancak Deniz Manzaralı 3+1 Daire"
+                      value={form.title}
+                      onChange={(e) => setForm({ ...form, title: e.target.value })}
                     />
                   </div>
-                </div>
 
-                <div className="field">
-                  <label>Aidat (Opsiyonel)</label>
-                  <div className="price-group">
-                    <select
-                      className="select"
-                      value={form.siteFeeCurrency}
-                      onChange={(e) => setForm({ ...form, siteFeeCurrency: e.target.value })}
+                  <div className="field">
+                    <label>Açıklama</label>
+                    <textarea
+                      className="textarea"
+                      placeholder="İlan detaylarını yazın..."
+                      value={form.description}
+                      onChange={(e) => setForm({ ...form, description: e.target.value })}
+                    />
+                  </div>
+
+                  {showMediaExtras && (
+                    <div
+                      className="form-row-2"
+                      style={{ paddingTop: 14, borderTop: '1px solid var(--border)' }}
                     >
-                      {CURRENCIES.map((c) => (
-                        <option key={c.value} value={c.value}>
-                          {c.value}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="number"
-                      min="0"
-                      className="input"
-                      placeholder="40"
-                      value={form.siteFee}
-                      onChange={(e) => setForm({ ...form, siteFee: e.target.value })}
+                      <div className="field">
+                        <label>YouTube URL</label>
+                        <input
+                          className="input"
+                          placeholder="https://www.youtube.com/watch?v=..."
+                          value={form.youtubeUrl}
+                          onChange={(e) => setForm({ ...form, youtubeUrl: e.target.value })}
+                        />
+                      </div>
+                      <div className="field">
+                        <label>Vimeo URL</label>
+                        <input
+                          className="input"
+                          placeholder="https://vimeo.com/..."
+                          value={form.vimeoUrl}
+                          onChange={(e) => setForm({ ...form, vimeoUrl: e.target.value })}
+                        />
+                      </div>
+                      <div className="field col-span-2">
+                        <label>360° Tur Kodu</label>
+                        <textarea
+                          className="textarea"
+                          style={{ minHeight: 64 }}
+                          value={form.tour360}
+                          onChange={(e) => setForm({ ...form, tour360: e.target.value })}
+                        />
+                      </div>
+                      <div className="field col-span-2">
+                        <label>Başlık (İngilizce)</label>
+                        <input
+                          className="input"
+                          value={form.titleEn}
+                          onChange={(e) => setForm({ ...form, titleEn: e.target.value })}
+                        />
+                      </div>
+                      <div className="field col-span-2">
+                        <label>Açıklama (İngilizce)</label>
+                        <textarea
+                          className="textarea"
+                          style={{ minHeight: 74 }}
+                          value={form.descriptionEn}
+                          onChange={(e) => setForm({ ...form, descriptionEn: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 3: PROTECTION PROFILE */}
+          {step === 3 && (
+            <div>
+              <div className="wizard-eyebrow">ADIM 3 / 4</div>
+              <h1 className="wizard-heading">Koruma Profili</h1>
+              <p className="wizard-sub">
+                Hesap güvenliği için paylaşım hızını ve koruma seçeneklerini belirleyin.
+              </p>
+
+              <div className="profile-grid-ref">
+                {Object.values(FACEBOOK_SAFETY_PROFILES).map((prof) => {
+                  const selected = safetyProfile === prof.id;
+                  return (
+                    <button
+                      key={prof.id}
+                      type="button"
+                      className={`profile-card-ref ${selected ? 'selected' : ''}`}
+                      onClick={() => setSafetyProfile(prof.id)}
+                    >
+                      <div className="profile-card-head">
+                        <span className="profile-card-name">{prof.label}</span>
+                        <span className="platform-radio-circle">
+                          {selected && <Check size={12} strokeWidth={2.8} />}
+                        </span>
+                      </div>
+                      <div className="profile-card-meta tabular">
+                        <span>{prof.minDelaySec}–{prof.maxDelaySec} sn bekleme</span>
+                        {prof.batchBreakEvery > 0 && (
+                          <span>{prof.batchBreakEvery} grupta bir mola</span>
+                        )}
+                        <span>Günlük {prof.maxPerDay} paylaşım limiti</span>
+                      </div>
+                      {prof.id === 'safe' && (
+                        <span className="neutral-tag" style={{ marginTop: 12 }}>
+                          Önerilen
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="wizard-card">
+                {selectedPlatforms.includes('facebook_groups') && (
+                  <div className="wizard-toggle-row">
+                    <div>
+                      <div className="wizard-toggle-title">Her grup için farklı metin oluştur</div>
+                      <div className="wizard-toggle-sub">
+                        Seçili gruplara aynı metnin kopyalanmasını önler
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={varyFacebookText}
+                      onChange={setVaryFacebookText}
+                      ariaLabel="Her grup için farklı metin oluştur"
                     />
                   </div>
-                </div>
-
-                <div className="field">
-                  <label>Koçan Tipi</label>
-                  <select
-                    className="select"
-                    value={form.titleDeed}
-                    onChange={(e) => setForm({ ...form, titleDeed: e.target.value })}
-                  >
-                    <option value="">Seçiniz</option>
-                    {TITLE_DEED_OPTIONS.map((td) => (
-                      <option key={td} value={td}>
-                        {td}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {isRental && (
-                  <>
-                    <div className="field">
-                      <label>Minimum Kiralama Süresi</label>
-                      <select
-                        className="select"
-                        value={form.priceFreq}
-                        onChange={(e) => setForm({ ...form, priceFreq: e.target.value })}
-                      >
-                        <option value="">Seçiniz</option>
-                        {PRICE_FREQ_OPTIONS.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="field">
-                      <label>Kira Ödeme Aralığı</label>
-                      <select
-                        className="select"
-                        value={form.payInterval}
-                        onChange={(e) => setForm({ ...form, payInterval: e.target.value })}
-                      >
-                        <option value="">Seçiniz</option>
-                        {PAY_INTERVAL_OPTIONS.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </>
                 )}
 
-                <div className="field">
-                  <label>İlan Statüsü</label>
-                  <select
-                    className="select"
-                    value={form.propertyStatus}
-                    onChange={(e) => setForm({ ...form, propertyStatus: e.target.value })}
-                  >
-                    {STATUS_OPTIONS.map((st) => (
-                      <option key={st.value} value={st.value}>
-                        {st.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="field">
-                  <label>Referans No</label>
-                  <input
-                    className="input mono"
-                    placeholder="KV-2026-01"
-                    value={form.refNo}
-                    onChange={(e) => setForm({ ...form, refNo: e.target.value })}
-                  />
-                </div>
-
-                <div className="field">
-                  <label>Takasa Açık</label>
-                  <select
-                    className="select"
-                    value={form.swap}
-                    onChange={(e) => setForm({ ...form, swap: e.target.value })}
-                  >
-                    <option value="Hayır">Hayır</option>
-                    <option value="Evet">Evet</option>
-                  </select>
-                </div>
-
-                <div className="field">
-                  <label>Site İçinde</label>
-                  <select
-                    className="select"
-                    value={form.inResidence}
-                    onChange={(e) => setForm({ ...form, inResidence: e.target.value })}
-                  >
-                    <option value="Hayır">Hayır</option>
-                    <option value="Evet">Evet</option>
-                  </select>
-                </div>
-              </div>
-            </section>
-
-            {/* Location */}
-            <section className="flow-section">
-              <div className="section-bar">
-                <h2 className="section-title">Konum</h2>
-              </div>
-              <div className="form-grid">
-                <div className="field">
-                  <label>Şehir</label>
-                  <select
-                    className="select"
-                    value={form.city}
-                    onChange={(e) => setForm({ ...form, city: e.target.value, district: '' })}
-                  >
-                    {CITIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="field">
-                  <label>Bölge</label>
-                  <input
-                    className="input"
-                    list="user-districts-list"
-                    placeholder="Alsancak"
-                    value={form.district}
-                    onChange={(e) => setForm({ ...form, district: e.target.value })}
-                  />
-                  <datalist id="user-districts-list">
-                    {districtSuggestions.map((d) => (
-                      <option key={d} value={d} />
-                    ))}
-                  </datalist>
-                </div>
-
-                <div className="field col-span-2">
-                  <label className="row-gap" style={{ cursor: 'pointer', color: 'var(--text-muted)', fontSize: 12.5 }}>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(form.locationVisible)}
-                      onChange={(e) => setForm({ ...form, locationVisible: e.target.checked })}
+                {anyFacebookSelected && (
+                  <div className="wizard-toggle-row">
+                    <div>
+                      <div className="wizard-toggle-title">
+                        Fotoğraflara benzersiz dosya imzası uygula
+                      </div>
+                      <div className="wizard-toggle-sub">
+                        Her paylaşım için görselleri hafifçe farklılaştırır
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={uniqueImageHash}
+                      onChange={setUniqueImageHash}
+                      ariaLabel="Fotoğraflara benzersiz dosya imzası uygula"
                     />
-                    Harita konumunu göster
-                  </label>
-                </div>
-              </div>
-            </section>
-
-            {/* Property Details */}
-            <section className="flow-section">
-              <div className="section-bar">
-                <h2 className="section-title">Emlak Detayları</h2>
-              </div>
-              <div className="form-grid-3">
-                <div className="field">
-                  <label>Oda Sayısı</label>
-                  <select
-                    className="select"
-                    value={form.rooms}
-                    onChange={(e) => setForm({ ...form, rooms: e.target.value })}
-                  >
-                    <option value="">Seçiniz</option>
-                    {ROOM_OPTIONS.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="field">
-                  <label>Alan (m²)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    className="input"
-                    placeholder="145"
-                    value={form.areaSqm}
-                    onChange={(e) => setForm({ ...form, areaSqm: e.target.value })}
-                  />
-                </div>
-
-                <div className="field">
-                  <label>Arsa (m²)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    className="input"
-                    placeholder="Opsiyonel"
-                    value={form.landSizeSqm}
-                    onChange={(e) => setForm({ ...form, landSizeSqm: e.target.value })}
-                  />
-                </div>
-
-                <div className="field">
-                  <label>Banyo</label>
-                  <select
-                    className="select"
-                    value={form.bathrooms}
-                    onChange={(e) => setForm({ ...form, bathrooms: e.target.value })}
-                  >
-                    <option value="">Seçiniz</option>
-                    {BATH_OPTIONS.map((b) => (
-                      <option key={b} value={b}>
-                        {b}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="field">
-                  <label>Bulunduğu Kat</label>
-                  <select
-                    className="select"
-                    value={form.floor}
-                    onChange={(e) => setForm({ ...form, floor: e.target.value })}
-                  >
-                    <option value="">Seçiniz</option>
-                    {FLOOR_OPTIONS.map((fl) => (
-                      <option key={fl} value={fl}>
-                        {fl}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="field">
-                  <label>Bina Kat Sayısı</label>
-                  <select
-                    className="select"
-                    value={form.totalFloors}
-                    onChange={(e) => setForm({ ...form, totalFloors: e.target.value })}
-                  >
-                    <option value="">Seçiniz</option>
-                    {TOTAL_FLOOR_OPTIONS.map((tf) => (
-                      <option key={tf} value={tf}>
-                        {tf}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="field">
-                  <label>Bina Yaşı</label>
-                  <select
-                    className="select"
-                    value={form.buildingAge}
-                    onChange={(e) => setForm({ ...form, buildingAge: e.target.value })}
-                  >
-                    <option value="">Seçiniz</option>
-                    {BUILDING_AGE_OPTIONS.map((age) => (
-                      <option key={age} value={age}>
-                        {age}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="field" style={{ gridColumn: 'span 2' }}>
-                  <label>Eşya Durumu</label>
-                  <select
-                    className="select"
-                    value={form.furnished}
-                    onChange={(e) => setForm({ ...form, furnished: e.target.value })}
-                  >
-                    <option value="">Seçiniz</option>
-                    {FURNISHED_OPTIONS.map((fu) => (
-                      <option key={fu} value={fu}>
-                        {fu}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </section>
-
-            {/* Features */}
-            <section className="flow-section">
-              <div className="section-bar">
-                <h2 className="section-title">Özellikler</h2>
-                <span className="section-count tabular">{form.features.length} seçili</span>
-              </div>
-              <div className="stack" style={{ gap: 14 }}>
-                {FEATURE_GROUPS.map((grp) => (
-                  <div key={grp.key}>
-                    <div className="feature-group-title">{grp.title}</div>
-                    <div className="chip-list">
-                      {grp.items.map((feat) => {
-                        const active = form.features.includes(feat);
-                        return (
-                          <button
-                            key={feat}
-                            type="button"
-                            className={`chip ${active ? 'selected' : ''}`}
-                            onClick={() => toggleFeature(feat)}
-                          >
-                            {feat}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            {/* Title & Description */}
-            <section className="flow-section">
-              <div className="section-bar">
-                <h2 className="section-title">Başlık ve Açıklama</h2>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => setShowMediaExtras((v) => !v)}
-                >
-                  <Video size={13} /> Ek Alanlar
-                  {showMediaExtras ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                </button>
-              </div>
-
-              <div className="stack" style={{ gap: 13 }}>
-                <div className="field">
-                  <label>İlan Başlığı *</label>
-                  <input
-                    className="input"
-                    placeholder="Girne Alsancak Deniz Manzaralı 3+1 Daire"
-                    value={form.title}
-                    onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  />
-                </div>
-
-                <div className="field">
-                  <label>Açıklama</label>
-                  <textarea
-                    className="textarea"
-                    placeholder="İlan detaylarını yazın..."
-                    value={form.description}
-                    onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  />
-                </div>
-
-                {showMediaExtras && (
-                  <div
-                    className="form-grid"
-                    style={{ paddingTop: 12, borderTop: '1px solid var(--hairline)' }}
-                  >
-                    <div className="field">
-                      <label>YouTube URL</label>
-                      <input
-                        className="input mono"
-                        placeholder="https://www.youtube.com/watch?v=..."
-                        value={form.youtubeUrl}
-                        onChange={(e) => setForm({ ...form, youtubeUrl: e.target.value })}
-                      />
-                    </div>
-                    <div className="field">
-                      <label>Vimeo URL</label>
-                      <input
-                        className="input mono"
-                        placeholder="https://vimeo.com/..."
-                        value={form.vimeoUrl}
-                        onChange={(e) => setForm({ ...form, vimeoUrl: e.target.value })}
-                      />
-                    </div>
-                    <div className="field col-span-2">
-                      <label>360° Tur Kodu</label>
-                      <textarea
-                        className="textarea mono"
-                        style={{ minHeight: 64 }}
-                        value={form.tour360}
-                        onChange={(e) => setForm({ ...form, tour360: e.target.value })}
-                      />
-                    </div>
-                    <div className="field col-span-2">
-                      <label>Başlık (İngilizce)</label>
-                      <input
-                        className="input"
-                        value={form.titleEn}
-                        onChange={(e) => setForm({ ...form, titleEn: e.target.value })}
-                      />
-                    </div>
-                    <div className="field col-span-2">
-                      <label>Açıklama (İngilizce)</label>
-                      <textarea
-                        className="textarea"
-                        style={{ minHeight: 74 }}
-                        value={form.descriptionEn}
-                        onChange={(e) => setForm({ ...form, descriptionEn: e.target.value })}
-                      />
-                    </div>
                   </div>
                 )}
-              </div>
-            </section>
-          </div>
 
-          <div className="wizard-footer">
-            <button type="button" className="btn" onClick={() => setStep(1)}>
-              <ArrowLeft size={15} /> Geri
-            </button>
-            <button type="button" className="btn btn-primary" onClick={handleStep2Next}>
-              İleri <ArrowRight size={15} />
-            </button>
-          </div>
-        </div>
-      )}
+                <div className="wizard-toggle-row">
+                  <div>
+                    <div className="wizard-toggle-title">Paylaşımı otomatik tamamla</div>
+                    <div className="wizard-toggle-sub">
+                      Kapalıysa son onay tarayıcıda size bırakılır
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={autoSubmit}
+                    onChange={setAutoSubmit}
+                    ariaLabel="Paylaşımı otomatik tamamla"
+                  />
+                </div>
 
-      {/* STEP 3: PROTECTION PROFILE */}
-      {step === 3 && (
-        <div className="wizard-body">
-          <h1 className="wizard-title">Koruma Profili</h1>
-
-          <div className="profile-select-grid">
-            {Object.values(FACEBOOK_SAFETY_PROFILES).map((prof) => {
-              const selected = safetyProfile === prof.id;
-              return (
-                <button
-                  key={prof.id}
-                  type="button"
-                  className={`profile-select-card ${selected ? 'selected' : ''}`}
-                  onClick={() => setSafetyProfile(prof.id)}
-                >
-                  <div className="row-between" style={{ marginBottom: 10 }}>
-                    <span className="profile-select-title">{prof.label}</span>
-                    <span className={`platform-check ${selected ? 'checked' : ''}`}>
-                      {selected && <Check size={12} strokeWidth={2.8} />}
+                {anyFacebookSelected && fbSafetyStats && (
+                  <div className="wizard-quota-line tabular">
+                    <ShieldCheck size={14} strokeWidth={1.8} />
+                    <span>
+                      Son 24 saat kullanımı: {fbSafetyStats.last24hCount} / {maxDailyFbPosts}
                     </span>
                   </div>
-                  <div className="profile-select-stats">
-                    <span>{prof.minDelaySec}–{prof.maxDelaySec} sn bekleme</span>
-                    {prof.batchBreakEvery > 0 && (
-                      <span>{prof.batchBreakEvery} grupta bir mola</span>
-                    )}
-                    <span>Günlük {prof.maxPerDay} limit</span>
-                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 4: PREVIEW & CONFIRM */}
+          {step === 4 && (
+            <div>
+              <div className="row-between" style={{ alignItems: 'flex-start', marginBottom: 8 }}>
+                <div>
+                  <div className="wizard-eyebrow">ADIM 4 / 4</div>
+                  <h1 className="wizard-heading">Önizleme</h1>
+                </div>
+                <button type="button" className="btn btn-sm" onClick={regenerateAllCaptions}>
+                  <RefreshCw size={13} /> Metinleri Yenile
                 </button>
-              );
-            })}
-          </div>
+              </div>
+              <p className="wizard-sub">
+                Paylaşmadan önce ilan bilgilerini ve platform metinlerini kontrol edin.
+              </p>
 
-          <div className="wizard-options-box">
-            {selectedPlatforms.includes('facebook_groups') && (
-              <label className="wizard-option-row">
-                <input
-                  type="checkbox"
-                  checked={varyFacebookText}
-                  onChange={(e) => setVaryFacebookText(e.target.checked)}
-                />
-                <span>Her grup için farklı metin oluştur</span>
-              </label>
-            )}
+              <div className="preview-summary-card">
+                <div>
+                  <div className="preview-summary-label">İlan</div>
+                  <div className="preview-summary-val">{form.title}</div>
+                </div>
+                <div>
+                  <div className="preview-summary-label">Fiyat</div>
+                  <div className="preview-summary-val tabular">
+                    {formatPrice(form.price, form.currency)}
+                  </div>
+                </div>
+                <div>
+                  <div className="preview-summary-label">Konum</div>
+                  <div className="preview-summary-val">
+                    {[form.district, form.city].filter(Boolean).join(', ') || '-'}
+                  </div>
+                </div>
+                <div>
+                  <div className="preview-summary-label">Koruma Profili</div>
+                  <div className="preview-summary-val">{activeProfile.label}</div>
+                </div>
+              </div>
 
-            {anyFacebookSelected && (
-              <label className="wizard-option-row">
-                <input
-                  type="checkbox"
-                  checked={uniqueImageHash}
-                  onChange={(e) => setUniqueImageHash(e.target.checked)}
-                />
-                <span>Fotoğraflara benzersiz dosya imzası uygula</span>
-              </label>
-            )}
+              <div className="seg-control" style={{ marginBottom: 16 }}>
+                {selectedPlatforms.map((pid) => {
+                  const meta = USER_PLATFORMS.find((p) => p.id === pid);
+                  if (!meta) return null;
+                  return (
+                    <button
+                      key={pid}
+                      type="button"
+                      className={`seg-btn ${previewPlatformId === pid ? 'active' : ''}`}
+                      onClick={() => setPreviewPlatformId(pid)}
+                    >
+                      {meta.label}
+                      {pid === 'facebook_groups' && ` (${selectedFacebookGroups.length})`}
+                    </button>
+                  );
+                })}
+              </div>
 
-            <label className="wizard-option-row">
-              <input
-                type="checkbox"
-                checked={autoSubmit}
-                onChange={(e) => setAutoSubmit(e.target.checked)}
-              />
-              <span>Paylaşımı otomatik tamamla</span>
-            </label>
+              <div className="wizard-card">
+                <div className="preview-card-split">
+                  <div className="preview-image-box">
+                    <div className="preview-media">
+                      {activePreviewImage ? (
+                        <img src={activePreviewImage} alt={form.title} />
+                      ) : (
+                        <div className="preview-media-empty">
+                          <ImagePlus size={22} strokeWidth={1.6} />
+                          <span>Fotoğraf eklenmedi</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="preview-media-bar tabular">
+                      <span>{activePreviewMeta.label}</span>
+                      <span>{photos.length} fotoğraf</span>
+                    </div>
+                  </div>
 
-            {anyFacebookSelected && fbSafetyStats && (
-              <div className="wizard-quota-line tabular">
-                <ShieldCheck size={14} strokeWidth={1.8} />
-                <span>
-                  Son 24 saat: {fbSafetyStats.last24hCount} / {maxDailyFbPosts}
+                  <div className="stack" style={{ gap: 10 }}>
+                    {previewPlatformId === 'facebook_groups' &&
+                      varyFacebookText &&
+                      selectedFacebookGroups.length > 0 && (
+                        <div className="chip-list">
+                          {selectedFacebookGroups.map((grp, idx) => (
+                            <button
+                              key={grp.id}
+                              type="button"
+                              className={`chip ${activePreviewGroup?.id === grp.id ? 'selected' : ''}`}
+                              onClick={() => setPreviewFbGroupId(grp.id)}
+                            >
+                              {idx + 1}. {grp.name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                    <textarea
+                      className="textarea"
+                      style={{ minHeight: 280, fontSize: 13.5 }}
+                      value={activePreviewCaption}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (
+                          previewPlatformId === 'facebook_groups' &&
+                          varyFacebookText &&
+                          activePreviewGroup
+                        ) {
+                          setCustomGroupCaptions((prev) => ({
+                            ...prev,
+                            [activePreviewGroup.id]: val
+                          }));
+                        } else {
+                          setCaptionsDirty(true);
+                          setCaptions((prev) => ({
+                            ...prev,
+                            [activePreviewMeta.captionKey]: val
+                          }));
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Sticky Bottom Footer Bar (Matches Reference Images 1 & 2) */}
+        <div className="wizard-sticky-footer">
+          <div className="wizard-sticky-footer-inner">
+            {step === 1 ? (
+              <>
+                <span className="wizard-selection-count tabular">
+                  {selectedPlatforms.length} platform seçili
                 </span>
-              </div>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={selectedPlatforms.length === 0}
+                  onClick={handleStep1Next}
+                >
+                  İleri <ArrowRight size={15} />
+                </button>
+              </>
+            ) : step === 2 ? (
+              <>
+                <button type="button" className="btn" onClick={() => setStep(1)}>
+                  <ArrowLeft size={15} /> Geri
+                </button>
+                <button type="button" className="btn btn-primary" onClick={handleStep2Next}>
+                  İleri <ArrowRight size={15} />
+                </button>
+              </>
+            ) : step === 3 ? (
+              <>
+                <button type="button" className="btn" onClick={() => setStep(2)}>
+                  <ArrowLeft size={15} /> Geri
+                </button>
+                <button type="button" className="btn btn-primary" onClick={handleStep3Next}>
+                  İleri <ArrowRight size={15} />
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="btn" onClick={() => setStep(3)}>
+                  <ArrowLeft size={15} /> Geri
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={submitting}
+                  onClick={() => setConfirmOpen(true)}
+                >
+                  <Send size={15} /> Paylaş
+                </button>
+              </>
             )}
           </div>
-
-          <div className="wizard-footer">
-            <button type="button" className="btn" onClick={() => setStep(2)}>
-              <ArrowLeft size={15} /> Geri
-            </button>
-            <button type="button" className="btn btn-primary" onClick={handleStep3Next}>
-              Önizlemeye Geç <ArrowRight size={15} />
-            </button>
-          </div>
         </div>
-      )}
+      </div>
 
-      {/* STEP 4: PREVIEW & CONFIRM */}
-      {step === 4 && (
-        <div className="wizard-body">
-          <div className="row-between" style={{ marginBottom: 18, flexWrap: 'wrap', gap: 12 }}>
-            <h1 className="wizard-title" style={{ marginBottom: 0 }}>Önizleme</h1>
-            <button type="button" className="btn btn-sm" onClick={regenerateAllCaptions}>
-              <RefreshCw size={13} /> Metinleri Yenile
-            </button>
-          </div>
-
-          {/* Summary Strip */}
-          <div className="preview-summary-strip">
-            <div>
-              <div className="preview-summary-label">İlan</div>
-              <div className="preview-summary-val">{form.title}</div>
-            </div>
-            <div>
-              <div className="preview-summary-label">Fiyat</div>
-              <div className="preview-summary-val tabular">{formatPrice(form.price, form.currency)}</div>
-            </div>
-            <div>
-              <div className="preview-summary-label">Konum</div>
-              <div className="preview-summary-val">
-                {[form.district, form.city].filter(Boolean).join(', ') || '-'}
-              </div>
-            </div>
-            <div>
-              <div className="preview-summary-label">Koruma Profili</div>
-              <div className="preview-summary-val">{activeProfile.label}</div>
-            </div>
-          </div>
-
-          {/* Platform tabs (only selected platforms) */}
-          <div className="tabs" style={{ marginBottom: 16 }}>
-            {selectedPlatforms.map((pid) => {
-              const meta = USER_PLATFORMS.find((p) => p.id === pid);
-              if (!meta) return null;
-              return (
-                <button
-                  key={pid}
-                  type="button"
-                  className={`tab-btn ${previewPlatformId === pid ? 'active' : ''}`}
-                  onClick={() => setPreviewPlatformId(pid)}
-                >
-                  {meta.label}
-                  {pid === 'facebook_groups' && ` (${selectedFacebookGroups.length})`}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="wizard-preview-grid">
-            <div className="preview-frame">
-              <div className="preview-media">
-                {activePreviewImage ? (
-                  <img src={activePreviewImage} alt={form.title} />
-                ) : (
-                  <div className="preview-media-empty">
-                    <ImagePlus size={24} strokeWidth={1.5} />
-                    <span>Fotoğraf eklenmedi</span>
-                  </div>
-                )}
-              </div>
-              <div className="preview-media-bar tabular">
-                <span>{activePreviewMeta.label}</span>
-                <span>{photos.length} fotoğraf</span>
-              </div>
-            </div>
-
-            <div className="stack" style={{ gap: 10 }}>
-              {previewPlatformId === 'facebook_groups' &&
-                varyFacebookText &&
-                selectedFacebookGroups.length > 0 && (
-                  <div className="chip-list">
-                    {selectedFacebookGroups.map((grp, idx) => (
-                      <button
-                        key={grp.id}
-                        type="button"
-                        className={`chip ${activePreviewGroup?.id === grp.id ? 'selected' : ''}`}
-                        onClick={() => setPreviewFbGroupId(grp.id)}
-                      >
-                        {idx + 1}. {grp.name}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-              <textarea
-                className="textarea"
-                style={{ minHeight: 320, fontSize: 13 }}
-                value={activePreviewCaption}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (previewPlatformId === 'facebook_groups' && varyFacebookText && activePreviewGroup) {
-                    setCustomGroupCaptions((prev) => ({ ...prev, [activePreviewGroup.id]: val }));
-                  } else {
-                    setCaptionsDirty(true);
-                    setCaptions((prev) => ({ ...prev, [activePreviewMeta.captionKey]: val }));
-                  }
-                }}
-              />
-            </div>
-          </div>
-
-          <div className="wizard-footer">
-            <button type="button" className="btn" onClick={() => setStep(3)}>
-              <ArrowLeft size={15} /> Geri
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={submitting}
-              onClick={() => setConfirmOpen(true)}
-            >
-              <Send size={15} /> Paylaş
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Right Vertical 1-2-3-4 Stepper Drawer */}
+      {rightStepperRail}
 
       {/* Confirmation Modal */}
       {confirmOpen && (
@@ -1544,7 +1721,7 @@ export default function UserListingWizard({ settings, onSettingsUpdated, onPubli
           <div className="modal-card">
             <h2 className="modal-title">Emin misiniz?</h2>
             <p className="modal-desc">
-              <strong>{form.title}</strong> ilanı seçili platformlarda paylaşılacaktır.
+              <strong>{form.title}</strong> ilanı aşağıdaki platformlarda paylaşılacaktır.
             </p>
             <ul className="modal-list">
               {selectedPlatforms.map((pid) => {

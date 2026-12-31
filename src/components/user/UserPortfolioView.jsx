@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Trash2, Send, Home, Check } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Trash2, Send, Home, Check, MoreHorizontal } from 'lucide-react';
 import { formatPrice } from '../../utils/captionGenerator.js';
 import {
   USER_PLATFORMS,
@@ -7,19 +7,27 @@ import {
   expandPlatformsToBackendChannels
 } from './channelHelpers.js';
 
-function statusBadge(status) {
-  if (status === 'published') return { cls: 'badge-success', text: 'Yayında' };
-  if (status === 'simulated') return { cls: 'badge-sim', text: 'Tamamlandı' };
-  if (status === 'ready_for_review') return { cls: 'badge-warn', text: 'Onay Bekliyor' };
-  if (status === 'needs_login') return { cls: 'badge-warn', text: 'Giriş Gerekli' };
-  return { cls: 'badge-danger', text: 'Hata' };
+function statusMeta(status) {
+  if (status === 'published') return { cls: 'state-text-live', text: 'Yayında' };
+  if (status === 'simulated') return { cls: 'state-text-live', text: 'Tamamlandı' };
+  if (status === 'ready_for_review') return { cls: 'state-text-warn', text: 'Onay Bekliyor' };
+  if (status === 'needs_login') return { cls: 'state-text-warn', text: 'Giriş Gerekli' };
+  return { cls: 'state-text-error', text: 'Hata' };
 }
 
 export default function UserPortfolioView({ listings, onDeleted, onRepublish, notify }) {
   const [busyId, setBusyId] = useState(null);
+  const [openMenuId, setOpenMenuId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [republishTarget, setRepublishTarget] = useState(null);
   const [republishPlatforms, setRepublishPlatforms] = useState(['101evler', 'instagram']);
+
+  useEffect(() => {
+    if (!openMenuId) return undefined;
+    const handleOutsideClick = () => setOpenMenuId(null);
+    document.addEventListener('click', handleOutsideClick);
+    return () => document.removeEventListener('click', handleOutsideClick);
+  }, [openMenuId]);
 
   async function confirmDelete() {
     if (!deleteTarget) return;
@@ -69,9 +77,9 @@ export default function UserPortfolioView({ listings, onDeleted, onRepublish, no
   }
 
   return (
-    <div className="user-page">
-      <div className="user-page-header">
-        <h1 className="wizard-title" style={{ marginBottom: 0 }}>Portföy</h1>
+    <div className="user-page-shell">
+      <div className="user-page-top">
+        <h1 className="user-page-title">Portföy</h1>
         <span className="wizard-meta tabular">{listings.length} ilan</span>
       </div>
 
@@ -81,17 +89,18 @@ export default function UserPortfolioView({ listings, onDeleted, onRepublish, no
           <p>Henüz kayıtlı ilan yok.</p>
         </div>
       ) : (
-        <div className="portfolio-grid">
+        <div className="portfolio-grid user-portfolio-grid">
           {listings.map((item) => {
             const cover =
               item.images?.find((img) => img.isCover && !img.isSocialCard) ||
               item.images?.find((img) => !img.isSocialCard) ||
               item.images?.[0];
             const statuses = collapseListingStatusesForUser(item.channelStatus);
+            const menuOpen = openMenuId === item.id;
 
             return (
-              <div key={item.id} className="listing-card">
-                <div className="listing-cover">
+              <div key={item.id} className="listing-card user-listing-card">
+                <div className="listing-cover user-listing-cover">
                   {cover ? (
                     <img src={cover.url} alt={item.title} />
                   ) : (
@@ -100,9 +109,9 @@ export default function UserPortfolioView({ listings, onDeleted, onRepublish, no
                   <span className="listing-cover-tag">{item.transactionType}</span>
                 </div>
 
-                <div className="listing-body">
+                <div className="listing-body user-listing-body">
                   <div className="listing-price">{formatPrice(item.price, item.currency)}</div>
-                  <h3 className="listing-title">{item.title}</h3>
+                  <h3 className="listing-title user-listing-title">{item.title}</h3>
                   <div className="listing-specs">
                     {[
                       item.rooms,
@@ -114,38 +123,63 @@ export default function UserPortfolioView({ listings, onDeleted, onRepublish, no
                   </div>
 
                   {statuses.length > 0 && (
-                    <div className="row-gap" style={{ gap: 5, marginTop: 4 }}>
+                    <div className="portfolio-status-plain">
                       {statuses.map((st) => {
-                        const b = statusBadge(st.status);
+                        const meta = statusMeta(st.status);
                         return (
-                          <span key={st.id} className={`badge ${b.cls}`} style={{ fontSize: 10.5 }}>
-                            {st.label}: {b.text}
+                          <span key={st.id} className="portfolio-status-entry">
+                            <span className="portfolio-status-platform">{st.label}</span>{' '}
+                            <span className={meta.cls}>{meta.text}</span>
                           </span>
                         );
                       })}
                     </div>
                   )}
 
-                  <div className="listing-footer">
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      disabled={busyId === item.id}
-                      onClick={() => {
-                        setRepublishTarget(item);
-                        setRepublishPlatforms(['101evler', 'instagram']);
-                      }}
+                  <div className="user-listing-footer">
+                    <div
+                      className="card-menu-anchor"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <Send size={13} /> Tekrar Paylaş
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-sm"
-                      disabled={busyId === item.id}
-                      onClick={() => setDeleteTarget(item)}
-                    >
-                      <Trash2 size={13} /> Sil
-                    </button>
+                      <button
+                        type="button"
+                        className="card-dots-btn"
+                        aria-label="İlan işlemleri"
+                        aria-expanded={menuOpen}
+                        disabled={busyId === item.id}
+                        onClick={() => setOpenMenuId(menuOpen ? null : item.id)}
+                      >
+                        <MoreHorizontal size={17} strokeWidth={1.9} />
+                      </button>
+
+                      {menuOpen && (
+                        <div className="card-popover-menu" role="menu">
+                          <button
+                            type="button"
+                            className="card-popover-item"
+                            role="menuitem"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              setRepublishTarget(item);
+                              setRepublishPlatforms(['101evler', 'instagram']);
+                            }}
+                          >
+                            <Send size={13} /> Tekrar Paylaş
+                          </button>
+                          <button
+                            type="button"
+                            className="card-popover-item danger"
+                            role="menuitem"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              setDeleteTarget(item);
+                            }}
+                          >
+                            <Trash2 size={13} /> Sil
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
