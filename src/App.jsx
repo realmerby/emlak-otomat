@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Building2, PlusCircle, LayoutGrid, Activity, Settings, Sun, Moon } from 'lucide-react';
+import { PlusCircle, LayoutGrid, Activity, Settings, Sun, Moon } from 'lucide-react';
 import UserListingWizard from './components/user/UserListingWizard.jsx';
 import UserPortfolioView from './components/user/UserPortfolioView.jsx';
 import UserPublishCenter from './components/user/UserPublishCenter.jsx';
@@ -105,13 +105,8 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-icon">
-            <Building2 size={18} strokeWidth={1.8} />
-          </div>
-          <div>
-            <div className="brand-name">EmlakOtomat</div>
-          </div>
+        <div className="agency-brand-wrap">
+          <div className="agency-brand-title">{settings.agencyName || 'EmlakOtomat'}</div>
         </div>
 
         <nav className="nav-list">
@@ -155,6 +150,14 @@ export default function App() {
         </nav>
 
         <div className="sidebar-footer">
+          <div className="sidebar-consultant">
+            <span className="wizard-rail-avatar">
+              {(settings.agentName?.trim() || 'ED').slice(0, 2).toUpperCase()}
+            </span>
+            <span className="sidebar-consultant-name">
+              {settings.agentName?.trim() || 'Emlak Danışmanı'}
+            </span>
+          </div>
           <div className="theme-switch" role="group" aria-label="Tema seçimi">
             <button
               type="button"
@@ -175,15 +178,11 @@ export default function App() {
               <span>Koyu</span>
             </button>
           </div>
-          <div className="status-row">
-            <span className={`status-dot ${online ? '' : 'offline'}`} />
-            <span>{online ? 'Hazır' : 'Bağlantı Yok'}</span>
-          </div>
-          {settings.agencyName && <div className="sidebar-agency">{settings.agencyName}</div>}
+          {!online && <div className="offline-notice">Sunucu bağlantısı yok</div>}
         </div>
       </aside>
 
-      <main className="main-content">
+      <main className={tab === 'studio' ? 'main-content wizard-host' : 'main-content'}>
         {tab === 'studio' && (
           <UserListingWizard
             settings={settings}

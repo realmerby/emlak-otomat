@@ -17,51 +17,51 @@ function renderBadge(status) {
     case 'published':
     case 'simulated':
       return (
-        <span className="badge badge-success">
-          <CheckCircle2 size={12} /> Yayında
+        <span className="status-pill status-pill-live">
+          <CheckCircle2 size={13} strokeWidth={2} /> Yayında
         </span>
       );
     case 'ready_for_review':
       return (
-        <span className="badge badge-warn">
-          <AlertTriangle size={12} /> Onay Bekliyor
+        <span className="status-pill status-pill-warn">
+          <AlertTriangle size={12} strokeWidth={2} /> Onay Bekliyor
         </span>
       );
     case 'needs_login':
       return (
-        <span className="badge badge-warn">
-          <AlertTriangle size={12} /> Giriş Gerekli
+        <span className="status-pill status-pill-warn">
+          <AlertTriangle size={12} strokeWidth={2} /> Giriş Gerekli
         </span>
       );
     case 'running':
       return (
-        <span className="badge badge-sim">
+        <span className="status-pill status-pill-running">
           <Loader2 size={12} className="spin" /> Devam Ediyor
         </span>
       );
     case 'error':
     case 'failed':
       return (
-        <span className="badge badge-danger">
-          <XCircle size={12} /> Hata
+        <span className="status-pill status-pill-error">
+          <XCircle size={12} strokeWidth={2} /> Hata
         </span>
       );
     case 'completed':
       return (
-        <span className="badge badge-success">
-          <CheckCircle2 size={12} /> Tamamlandı
+        <span className="status-pill status-pill-completed">
+          Tamamlandı
         </span>
       );
     case 'partial':
       return (
-        <span className="badge badge-warn">
-          <AlertTriangle size={12} /> Kısmi
+        <span className="status-pill status-pill-warn">
+          <AlertTriangle size={12} strokeWidth={2} /> Kısmi
         </span>
       );
     default:
       return (
-        <span className="badge badge-muted">
-          <Clock size={12} /> Bekliyor
+        <span className="status-pill status-pill-neutral">
+          <Clock size={12} strokeWidth={2} /> Bekliyor
         </span>
       );
   }
@@ -109,9 +109,9 @@ export default function UserPublishCenter({ jobs, activeJobId, onSelectJob, onJo
   const collapsedSelectedChannels = collapseJobChannelsForUser(selectedJob);
 
   return (
-    <div className="user-page">
-      <div className="user-page-header">
-        <h1 className="wizard-title" style={{ marginBottom: 0 }}>Yayın Merkezi</h1>
+    <div className="user-page-shell">
+      <div className="user-page-top">
+        <h1 className="user-page-title">Yayın Merkezi</h1>
         <span className="wizard-meta tabular">{jobs.length} işlem</span>
       </div>
 
@@ -210,11 +210,11 @@ export default function UserPublishCenter({ jobs, activeJobId, onSelectJob, onJo
                     </div>
 
                     {isOpen && ch.steps.length > 0 && (
-                      <div className="terminal">
+                      <div className="user-log-box">
                         {ch.steps.map((step, idx) => (
-                          <div key={idx} className={`log-${step.level || 'info'}`}>
-                            <span className="log-time">[{step.time}]</span>
-                            {step.message}
+                          <div key={idx} className={`user-log-line user-log-${step.level || 'info'}`}>
+                            <span className="user-log-time tabular">{step.time}</span>
+                            <span>{step.message}</span>
                           </div>
                         ))}
                       </div>

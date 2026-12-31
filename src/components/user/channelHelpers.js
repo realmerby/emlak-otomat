@@ -1,9 +1,11 @@
-import { Instagram, Newspaper, Users, Building2 } from 'lucide-react';
+import { Instagram, Facebook, Users, Home } from 'lucide-react';
 
 export const USER_PLATFORMS = [
   {
     id: 'instagram',
     label: 'Instagram',
+    desc: 'Kare gönderi ve kapak kartı',
+    tone: 'instagram',
     captionKey: 'instagram',
     backendChannels: ['instagram'],
     icon: Instagram
@@ -11,13 +13,17 @@ export const USER_PLATFORMS = [
   {
     id: 'facebook_feed',
     label: 'Facebook Ana Sayfa',
+    desc: 'Kurumsal sayfa akışı',
+    tone: 'facebook-page',
     captionKey: 'feed',
     backendChannels: ['facebook_feed'],
-    icon: Newspaper
+    icon: Facebook
   },
   {
     id: 'facebook_groups',
     label: 'Facebook Grupları',
+    desc: 'Seçili emlak gruplarına dağıtım',
+    tone: 'facebook-groups',
     captionKey: 'facebook',
     backendChannels: ['facebook_groups'],
     icon: Users
@@ -25,9 +31,11 @@ export const USER_PLATFORMS = [
   {
     id: '101evler',
     label: '101evler',
+    desc: 'Portal ilan senkronizasyonu',
+    tone: 'evler101',
     captionKey: 'evler101',
     backendChannels: ['101evler_xml', '101evler_browser'],
-    icon: Building2
+    icon: Home
   }
 ];
 
