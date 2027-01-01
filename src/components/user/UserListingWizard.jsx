@@ -131,7 +131,6 @@ export default function UserListingWizard({ settings, onSettingsUpdated, onPubli
   const [safetyProfile, setSafetyProfile] = useState(settings.facebookSafetyProfile || 'safe');
   const [varyFacebookText, setVaryFacebookText] = useState(true);
   const [uniqueImageHash, setUniqueImageHash] = useState(settings.facebookUniqueImageHash !== false);
-  const [autoSubmit, setAutoSubmit] = useState(true);
   const [fbSafetyStats, setFbSafetyStats] = useState(null);
 
   // Step 4: Preview & Confirmation
@@ -512,7 +511,7 @@ export default function UserListingWizard({ settings, onSettingsUpdated, onPubli
         body: JSON.stringify({
           channels: backendChannels,
           mode: 'live',
-          autoSubmit,
+          autoSubmit: true,
           facebookGroupIds: selectedFbGroupIds,
           varyFacebookText,
           facebookGroupCaptions: resolvedGroupCaptions,
@@ -1379,31 +1378,13 @@ export default function UserListingWizard({ settings, onSettingsUpdated, onPubli
                       className="form-row-2"
                       style={{ paddingTop: 14, borderTop: '1px solid var(--border)' }}
                     >
-                      <div className="field">
+                      <div className="field col-span-2">
                         <label>YouTube URL</label>
                         <input
                           className="input"
                           placeholder="https://www.youtube.com/watch?v=..."
                           value={form.youtubeUrl}
                           onChange={(e) => setForm({ ...form, youtubeUrl: e.target.value })}
-                        />
-                      </div>
-                      <div className="field">
-                        <label>Vimeo URL</label>
-                        <input
-                          className="input"
-                          placeholder="https://vimeo.com/..."
-                          value={form.vimeoUrl}
-                          onChange={(e) => setForm({ ...form, vimeoUrl: e.target.value })}
-                        />
-                      </div>
-                      <div className="field col-span-2">
-                        <label>360° Tur Kodu</label>
-                        <textarea
-                          className="textarea"
-                          style={{ minHeight: 64 }}
-                          value={form.tour360}
-                          onChange={(e) => setForm({ ...form, tour360: e.target.value })}
                         />
                       </div>
                       <div className="field col-span-2">
@@ -1472,24 +1453,24 @@ export default function UserListingWizard({ settings, onSettingsUpdated, onPubli
                 })}
               </div>
 
-              <div className="wizard-card">
-                {selectedPlatforms.includes('facebook_groups') && (
-                  <div className="wizard-toggle-row">
-                    <div>
-                      <div className="wizard-toggle-title">Her grup için farklı metin oluştur</div>
-                      <div className="wizard-toggle-sub">
-                        Seçili gruplara aynı metnin kopyalanmasını önler
+              {anyFacebookSelected && (
+                <div className="wizard-card">
+                  {selectedPlatforms.includes('facebook_groups') && (
+                    <div className="wizard-toggle-row">
+                      <div>
+                        <div className="wizard-toggle-title">Her grup için farklı metin oluştur</div>
+                        <div className="wizard-toggle-sub">
+                          Seçili gruplara aynı metnin kopyalanmasını önler
+                        </div>
                       </div>
+                      <ToggleSwitch
+                        checked={varyFacebookText}
+                        onChange={setVaryFacebookText}
+                        ariaLabel="Her grup için farklı metin oluştur"
+                      />
                     </div>
-                    <ToggleSwitch
-                      checked={varyFacebookText}
-                      onChange={setVaryFacebookText}
-                      ariaLabel="Her grup için farklı metin oluştur"
-                    />
-                  </div>
-                )}
+                  )}
 
-                {anyFacebookSelected && (
                   <div className="wizard-toggle-row">
                     <div>
                       <div className="wizard-toggle-title">
@@ -1505,31 +1486,17 @@ export default function UserListingWizard({ settings, onSettingsUpdated, onPubli
                       ariaLabel="Fotoğraflara benzersiz dosya imzası uygula"
                     />
                   </div>
-                )}
 
-                <div className="wizard-toggle-row">
-                  <div>
-                    <div className="wizard-toggle-title">Paylaşımı otomatik tamamla</div>
-                    <div className="wizard-toggle-sub">
-                      Kapalıysa son onay tarayıcıda size bırakılır
+                  {fbSafetyStats && (
+                    <div className="wizard-quota-line tabular">
+                      <ShieldCheck size={14} strokeWidth={1.8} />
+                      <span>
+                        Son 24 saat kullanımı: {fbSafetyStats.last24hCount} / {maxDailyFbPosts}
+                      </span>
                     </div>
-                  </div>
-                  <ToggleSwitch
-                    checked={autoSubmit}
-                    onChange={setAutoSubmit}
-                    ariaLabel="Paylaşımı otomatik tamamla"
-                  />
+                  )}
                 </div>
-
-                {anyFacebookSelected && fbSafetyStats && (
-                  <div className="wizard-quota-line tabular">
-                    <ShieldCheck size={14} strokeWidth={1.8} />
-                    <span>
-                      Son 24 saat kullanımı: {fbSafetyStats.last24hCount} / {maxDailyFbPosts}
-                    </span>
-                  </div>
-                )}
-              </div>
+              )}
             </div>
           )}
 

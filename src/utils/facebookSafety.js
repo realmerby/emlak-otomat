@@ -33,9 +33,9 @@ export const FACEBOOK_SAFETY_PROFILES = {
   },
   fast: {
     id: 'fast',
-    label: 'Hızlı / Test',
-    shortLabel: 'Hızlı/Test',
-    desc: 'Gruplar arası 15–25 sn bekleme (yalnızca test veya 1-3 grup için)',
+    label: 'Hızlı',
+    shortLabel: 'Hızlı',
+    desc: 'Gruplar arası 15–25 sn bekleme (az sayıda grup için)',
     minDelaySec: 15,
     maxDelaySec: 25,
     batchBreakEvery: 0,

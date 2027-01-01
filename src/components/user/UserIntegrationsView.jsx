@@ -98,7 +98,7 @@ export default function UserIntegrationsView({ settings, onSaved, notify }) {
   return (
     <form onSubmit={saveAll} className="user-page-shell">
       <div className="user-page-top">
-        <h1 className="user-page-title">Entegrasyonlar</h1>
+        <h1 className="user-page-title">Ayarlar</h1>
         <button type="submit" className="btn btn-primary" disabled={saving}>
           <Save size={14} /> {saving ? 'Kaydediliyor...' : 'Kaydet'}
         </button>
@@ -159,7 +159,7 @@ export default function UserIntegrationsView({ settings, onSaved, notify }) {
               onClick={() => openBrowserLogin('101evler')}
             >
               <Chrome size={13} />
-              {openingTarget === '101evler' ? 'Açılıyor...' : 'Oturumu Aç'}
+              {openingTarget === '101evler' ? 'Açılıyor...' : 'Oturum Aç'}
             </button>
           </div>
 
@@ -177,7 +177,7 @@ export default function UserIntegrationsView({ settings, onSaved, notify }) {
               onClick={() => openBrowserLogin('instagram')}
             >
               <Chrome size={13} />
-              {openingTarget === 'instagram' ? 'Açılıyor...' : 'Oturumu Aç'}
+              {openingTarget === 'instagram' ? 'Açılıyor...' : 'Oturum Aç'}
             </button>
           </div>
 
@@ -208,52 +208,39 @@ export default function UserIntegrationsView({ settings, onSaved, notify }) {
                 onClick={() => openBrowserLogin('facebook')}
               >
                 <Chrome size={13} />
-                {openingTarget === 'facebook' ? 'Açılıyor...' : 'Oturumu Aç'}
+                {openingTarget === 'facebook' ? 'Açılıyor...' : 'Oturum Aç'}
               </button>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Facebook Grupları & Güvenlik */}
+      {/* Güvenlik */}
       <div className="wizard-section-group" style={{ marginBottom: 0 }}>
         <div className="wizard-section-head">
-          <h2 className="wizard-section-title">Facebook Grupları ve Güvenlik</h2>
+          <h2 className="wizard-section-title">Güvenlik</h2>
           <button type="button" className="btn btn-sm" onClick={addGroup}>
             <Plus size={13} /> Grup Ekle
           </button>
         </div>
 
         <div className="wizard-card wizard-card-stack">
-          <div className="form-row-2">
-            <div className="field">
-              <label>Varsayılan Koruma Profili</label>
-              <div className="seg-control" role="radiogroup" aria-label="Varsayılan Koruma Profili">
-                {Object.values(FACEBOOK_SAFETY_PROFILES).map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className={`seg-btn ${(draft.facebookSafetyProfile || 'safe') === p.id ? 'active' : ''}`}
-                    onClick={() => setDraft({ ...draft, facebookSafetyProfile: p.id })}
-                  >
-                    {p.shortLabel}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="field">
-              <label>Günlük Paylaşım Limiti</label>
-              <input
-                type="number"
-                min="1"
-                max="100"
-                className="input tabular"
-                value={draft.facebookMaxDailyPosts ?? 20}
-                onChange={(e) =>
-                  setDraft({ ...draft, facebookMaxDailyPosts: Number(e.target.value) })
-                }
-              />
+          <div
+            className="field"
+            style={{ width: '100%', maxWidth: 420, margin: '0 auto', textAlign: 'center' }}
+          >
+            <label style={{ textAlign: 'center' }}>Varsayılan Koruma Profili</label>
+            <div className="seg-control" role="radiogroup" aria-label="Varsayılan Koruma Profili">
+              {Object.values(FACEBOOK_SAFETY_PROFILES).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`seg-btn ${(draft.facebookSafetyProfile || 'safe') === p.id ? 'active' : ''}`}
+                  onClick={() => setDraft({ ...draft, facebookSafetyProfile: p.id })}
+                >
+                  {p.shortLabel}
+                </button>
+              ))}
             </div>
           </div>
 
