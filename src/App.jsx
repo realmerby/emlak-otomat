@@ -145,7 +145,7 @@ export default function App() {
             onClick={() => setTab('settings')}
           >
             <Settings size={16} strokeWidth={1.8} />
-            Entegrasyonlar
+            Ayarlar
           </button>
         </nav>
 
